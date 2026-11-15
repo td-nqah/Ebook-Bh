@@ -42,7 +42,7 @@
 <!-- ===== MÀN HÌNH 2: ĐỌC TRUYỆN ===== -->
 <div id="reader" class="screen hidden">
   <div class="rtop" id="rtop">
-    <div class="collapsible">
+    <div class="collapsible"><div class="in">
       <div class="rhead">
         <button class="sq" id="back" aria-label="Quay lại"><span data-i="back"></span></button>
         <div class="title" id="rtitle"></div>
@@ -56,14 +56,20 @@
         <button class="nbtn sel" id="sel"><span id="selText"></span><span data-i="updown"></span></button>
         <button class="nbtn" id="next">Sau<span data-i="chevR"></span></button>
       </div>
+      <button class="fold" id="fold"><span data-i="chevU"></span>Thu nhỏ</button>
+    </div></div>
+    <div class="mini">
+      <button class="mb" id="mback" aria-label="Quay lại"><span data-i="back"></span></button>
+      <div class="mt" id="mtitle"></div>
+      <button class="me" id="unfold" aria-label="Mở rộng"><span data-i="chevD"></span></button>
     </div>
-    <button class="toggle" id="toggle"><span data-i="chevU"></span><b style="font-weight:500">Thu nhỏ</b></button>
     <div class="dd hidden" id="dd"></div>
     <div class="menu hidden" id="menu">
-      <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1">A−</button><span id="vfs"></span><button data-k="fs" data-d="1">A+</button></div></div>
+      <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1">−</button><span id="vfs"></span><button data-k="fs" data-d="1">+</button></div></div>
       <div class="r">Giãn dòng<div class="step"><button data-k="lh" data-d="-1">−</button><span id="vlh"></span><button data-k="lh" data-d="1">+</button></div></div>
       <div class="r">Font<select id="ff">
         <option value="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,'Noto Sans','PingFang SC','Microsoft YaHei',sans-serif">Hệ thống</option>
+        <option value="'Times New Roman',Times,'Noto Serif',serif">Times New Roman</option>
         <option value="Georgia,'Times New Roman','Songti SC','Noto Serif',serif">Serif</option>
         <option value="ui-monospace,Menlo,Consolas,monospace">Mono</option></select></div>
     </div>
