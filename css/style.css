@@ -1,0 +1,94 @@
+/* ===== Design tokens (chỉ dark mode) ===== */
+:root{
+  --bg:#1c1c1c; --bar:#232323; --card:#2a2a2a; --line:rgba(255,255,255,.08);
+  --text:#e8e8e8; --muted:#8a8a8a; --accent:#5b9bd5;
+  --r:12px; --r-s:8px;
+  --fs:20px; --lh:1.9; --ff:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,"Noto Sans","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;color-scheme:dark;overscroll-behavior:none}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+.hidden{display:none!important}
+
+/* ===== Nút / input dùng chung ===== */
+.sq{width:40px;height:40px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);flex:none}
+.sq:active{background:#333}
+.field{flex:1;min-width:0;height:40px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--muted)}
+.field input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:15px;color:var(--text)}
+.field input::placeholder{color:var(--muted)}
+.field button{color:var(--muted);display:grid;place-items:center}
+
+/* ===== MÀN HÌNH 1: TỦ SÁCH ===== */
+.top{background:var(--bar);padding-top:var(--sat);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px}
+.brand h1{margin:0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:10px}
+.brand h1 svg{color:var(--accent)}
+.tabs{display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line);padding:0 8px 0 12px}
+.tabs::-webkit-scrollbar{display:none}
+.tab{display:flex;align-items:center;gap:6px;padding:14px 12px;font-size:14px;font-weight:500;color:var(--muted);white-space:nowrap}
+.tab.on{color:var(--accent);font-weight:600}
+.tools{display:flex;gap:8px;padding:10px 12px;background:var(--bg)}
+.list{flex:1;overflow-y:auto;padding:6px 0 calc(24px + var(--sab))}
+.book{display:flex;align-items:center;gap:12px;padding:12px 16px}
+.book:active{background:rgba(255,255,255,.03)}
+.cover{width:46px;height:46px;border-radius:var(--r);flex:none;display:grid;place-items:center;font-weight:700;font-size:20px;color:#fff;background:linear-gradient(135deg,#8a6fd8,#5b7fd6);overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover}
+.binfo{flex:1;min-width:0}
+.bname{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.badge{background:rgba(91,155,213,.18);color:var(--accent);border-radius:var(--r-s);padding:2px 8px;font-weight:600;font-size:12px}
+.pill{display:inline-flex;align-items:center;justify-content:center;width:34px;height:22px;border-radius:999px;background:#151515;border:1px solid var(--line);color:var(--muted)}
+.pill svg{width:13px;height:13px}
+.prog{display:flex;align-items:center;gap:14px;margin-top:8px;font-size:11.5px;color:var(--muted)}
+.bar{height:3px;border-radius:2px;background:#333;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--accent)}
+.prog .bar{width:120px}
+.del{color:var(--muted);padding:8px;margin-right:-6px}
+.empty{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--muted);text-align:center;padding:80px 32px;font-size:14px;line-height:1.6}
+.empty svg{width:40px;height:40px;stroke-width:1.25}
+
+/* ===== MÀN HÌNH 2: ĐỌC ===== */
+.rtop{position:relative;background:var(--bar);padding-top:var(--sat);border-bottom:1px solid var(--line);z-index:6}
+.rtop .collapsible{overflow:hidden}
+.rtop.min .collapsible{display:none}
+.rhead{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}
+.rhead .title{flex:1;min-width:0;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px}
+.rhead .sq{width:36px;height:36px}
+.sq.on{color:var(--accent);border-color:var(--accent)}
+.rsearch{padding:4px 12px 8px}
+.nav{display:flex;gap:8px;padding:0 12px 14px}
+.nbtn{height:40px;padding:0 14px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:4px;font-size:14px;font-weight:500;color:var(--text);flex:none}
+.nbtn:disabled{opacity:.4;pointer-events:none}
+.sel{flex:1;min-width:0;justify-content:space-between;padding:0 10px 0 12px;font-size:13.5px}
+.sel span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel svg{color:var(--muted);margin-left:6px}
+.toggle{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);height:22px;padding:0 12px;border-radius:0 0 var(--r-s) var(--r-s);background:var(--bar);border:1px solid var(--line);border-top:0;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:3px;z-index:7}
+.toggle svg{width:12px;height:12px}
+.dd{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% - 4px);width:min(300px,calc(100% - 24px));max-height:62vh;overflow-y:auto;background:rgba(42,42,42,.97);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;padding:8px 0;box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:20}
+.dd .it{display:flex;gap:8px;padding:12px 16px 12px 14px;font-size:15px;line-height:1.35;cursor:pointer}
+.dd .it .ck{width:18px;flex:none;color:var(--text)}
+.dd .it.cur{font-weight:500}
+.dd .none{padding:16px;color:var(--muted);text-align:center;font-size:14px}
+#scroller{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 20px 40px}
+#scroller h2{color:var(--accent);font-style:italic;font-weight:800;font-size:25px;line-height:1.35;margin:34px 0 16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+#content{font-family:var(--ff);font-size:var(--fs);line-height:var(--lh);text-align:left;word-wrap:break-word;overflow-wrap:anywhere}
+#content p,#content div{margin:0 0 1.1em}
+#content h1,#content h2,#content h3,#content h4{font-size:1.1em;margin:1em 0 .6em}
+#content img{max-width:100%;height:auto;border-radius:8px;display:block;margin:12px auto}
+#content a{color:var(--accent);text-decoration:none}
+.rfoot{background:var(--bar);border-top:1px solid var(--line);padding:0 16px calc(10px + var(--sab));position:relative}
+.rfoot .bar{margin:0 -16px 8px;border-radius:0}
+.rfoot .row{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.rfoot .row b{color:var(--text);font-weight:700}
+.menu{position:absolute;right:12px;top:calc(var(--sat) + 52px);width:250px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;z-index:30;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.menu .r{display:flex;align-items:center;justify-content:space-between;padding:7px 0;font-size:14px}
+.menu .step{display:flex;align-items:center;gap:4px}
+.menu .step button{width:34px;height:30px;border-radius:var(--r-s);background:#333;font-weight:700}
+.menu .step span{min-width:38px;text-align:center;color:var(--muted);font-size:13px}
+.menu select{background:#333;border:0;border-radius:var(--r-s);padding:6px 8px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:calc(30px + var(--sab));transform:translateX(-50%);background:#333;border:1px solid var(--line);padding:10px 16px;border-radius:var(--r);font-size:13.5px;z-index:99;max-width:86vw;text-align:center}
+.spin{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:98;font-size:14px;color:var(--text)}

@@ -4,517 +4,76 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#232323">
-<meta name="color-scheme" content="dark">
-<title>Thư Viện XT</title>
-<style>
-:root{--bg:#1c1c1c;--bar:#232323;--card:#2a2a2a;--line:rgba(255,255,255,.08);--tx:#e8e8e8;--tx2:#8a8a8a;--ac:#5b9bd5;
---fs:20px;--lh:1.9;--ff:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;--rf:var(--ff);
---sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:var(--ff);overflow:hidden}
-button,input{font:inherit;color:inherit}
-button{background:none;border:0;cursor:pointer;padding:0}
-svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.screen{position:absolute;inset:0;display:none;flex-direction:column}
-.screen.on{display:flex}
-.bar{background:var(--bar);border-bottom:1px solid var(--line)}
-.sq{width:40px;height:40px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;flex:none;color:var(--tx2)}
-.sq:active{background:#333}
-.row{display:flex;align-items:center;gap:8px}
-/* ---- Màn tủ sách ---- */
-.top{padding:calc(var(--sat) + 12px) 16px 12px;display:flex;align-items:center;justify-content:space-between}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
-.brand .i{color:var(--ac)}
-.tabs{display:flex;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line);align-items:center;padding:0 8px}
-.tabs::-webkit-scrollbar{display:none}
-.tab{display:flex;align-items:center;gap:6px;padding:14px 12px;color:var(--tx2);font-size:13px;font-weight:600;white-space:nowrap}
-.tab.on{color:var(--ac)}
-.tab.yt{padding-right:10px;margin-right:2px;border-right:1px solid var(--line)}
-.tools{display:flex;gap:8px;padding:10px 12px;background:var(--bg)}
-.field{flex:1;min-width:0;height:40px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--tx2)}
-.field input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:14px;color:var(--tx)}
-.field input::placeholder{color:var(--tx2)}
-.list{flex:1;overflow-y:auto;padding:8px 16px calc(var(--sab) + 16px)}
-.book{display:flex;align-items:center;gap:12px;padding:12px 0;cursor:pointer}
-.cover{width:46px;height:46px;border-radius:12px;flex:none;background:linear-gradient(135deg,#8b6fd6,#5b7fd6);display:grid;place-items:center;font-weight:700;font-size:20px;color:#fff;object-fit:cover;overflow:hidden}
-.binfo{flex:1;min-width:0}
-.bname{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.meta{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--tx2);white-space:nowrap}
-.badge{background:rgba(91,155,213,.18);color:var(--ac);border-radius:8px;padding:2px 7px;font-weight:600;font-size:12px}
-.pill{display:flex;align-items:center;border-radius:999px;background:#161616;border:1px solid var(--line);padding:2px 8px;color:var(--tx2)}
-.pill .i{width:13px;height:13px}
-.prog{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:11px;color:var(--tx2)}
-.track{height:2px;background:rgba(255,255,255,.12);border-radius:2px;flex:0 0 120px;overflow:hidden}
-.track i{display:block;height:100%;background:var(--ac)}
-.del{color:var(--tx2);padding:8px;margin-right:-8px}
-.empty{text-align:center;color:var(--tx2);font-size:14px;padding:60px 24px;line-height:1.6}
-.empty .i{width:36px;height:36px;margin-bottom:10px;opacity:.6}
-/* ---- Màn đọc ---- */
-.rtop{padding:calc(var(--sat) + 10px) 12px 8px;display:flex;align-items:center;gap:8px}
-.rtop .title{flex:1;min-width:0;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
-.rtop .sq{width:36px;height:36px;border-radius:10px}
-.rtop .sq.back{width:40px;height:40px;color:var(--tx)}
-.tb{background:var(--bar);position:relative;z-index:5}
-.tb .collapsible{overflow:hidden;transition:max-height .25s}
-.tb.hide .collapsible{max-height:0!important}
-.tb.hide .rtop{padding-top:calc(var(--sat) + 4px);padding-bottom:4px}
-.sub{padding:0 12px 8px;display:flex;flex-direction:column;gap:8px}
-.nav{display:flex;gap:8px;position:relative}
-.nbtn{height:38px;padding:0 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:4px;font-size:14px;font-weight:600;color:var(--tx)}
-.nbtn:disabled{opacity:.4}
-.sel{flex:1;min-width:0;justify-content:space-between;font-weight:500}
-.sel span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.dd{position:absolute;top:44px;left:52px;right:52px;max-height:55vh;overflow-y:auto;background:rgba(36,36,36,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:18px;padding:8px 0;box-shadow:0 8px 24px rgba(0,0,0,.4);display:none;z-index:20}
-.dd.on{display:block}
-.dd div{display:flex;gap:8px;padding:10px 14px 10px 36px;font-size:15px;position:relative;cursor:pointer}
-.dd div.cur .i{position:absolute;left:12px;top:12px;width:16px;height:16px}
-.dd .none{color:var(--tx2);padding-left:14px}
-.fold{align-self:center;margin-bottom:-12px;position:relative;z-index:6;background:var(--bar);border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;padding:1px 10px 2px;font-size:11px;color:var(--tx2);display:flex;gap:3px;align-items:center;height:20px}
-.fold .i{width:11px;height:11px}
-.content{flex:1;overflow-y:auto;padding:28px 20px 40px;font-family:var(--rf);font-size:var(--fs);line-height:var(--lh);-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-.content h2{color:var(--ac);font-style:italic;font-weight:800;font-size:1.3em;line-height:1.4;margin:0 0 .9em;padding-bottom:.5em;border-bottom:1px solid var(--line)}
-.content p{margin:0 0 1em;text-align:left;overflow-wrap:anywhere}
-.content img{max-width:100%;height:auto;border-radius:8px;display:block;margin:1em auto}
-.content p.tts{background:rgba(91,155,213,.15);border-radius:6px}
-.foot{background:var(--bar);border-top:1px solid var(--line);padding:0 16px calc(var(--sab) + 8px)}
-.foot .track{flex:none;width:100%;height:3px;margin:0 -0px}
-.foot .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--tx2);padding-top:8px}
-.foot .lbl b{color:var(--tx)}
-.menu{position:absolute;right:12px;top:calc(var(--sat) + 52px);width:250px;background:var(--bar);border:1px solid var(--line);border-radius:14px;padding:12px;z-index:30;display:none;flex-direction:column;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
-.menu.on{display:flex}
-.menu .r{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--tx2);gap:6px}
-.menu .r button{min-width:36px;height:32px;border-radius:8px;background:var(--card);border:1px solid var(--line);color:var(--tx);padding:0 8px;font-size:13px}
-.menu .r button.on{border-color:var(--ac);color:var(--ac)}
-#toast{position:fixed;left:50%;bottom:calc(var(--sab) + 30px);transform:translateX(-50%);background:#333;border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:99;max-width:86vw;text-align:center}
-#toast.on{opacity:1}
-#busy{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;place-items:center;z-index:98;font-size:14px}
-#busy.on{display:grid}
-</style>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>EbookByHeu</title>
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-<!-- ===== MÀN 1: TỦ SÁCH ===== -->
-<section class="screen on" id="home">
-  <div class="bar" style="border-bottom:0">
-    <div class="top">
-      <div class="brand"><svg class="i" viewBox="0 0 24 24"><use href="#i-book"/></svg>Thư Viện XT</div>
-      <button class="sq" id="foldTabs" aria-label="Thu gọn"><svg class="i" viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
+<!-- ===== MÀN HÌNH 1: TỦ SÁCH ===== -->
+<div id="lib" class="screen">
+  <div class="top">
+    <div class="brand">
+      <h1><span data-i="book"></span>EbookByHeu</h1>
+      <button class="sq" id="hdrBtn" aria-label="Thu gọn"><span data-i="chevD"></span></button>
     </div>
     <div class="tabs" id="tabs">
-      <button class="tab yt" data-t="yt" aria-label="YouTube"><svg width="24" height="17" viewBox="0 0 24 17"><rect width="24" height="17" rx="4.5" fill="#f00"/><path d="m9.5 4.5 6 4-6 4z" fill="#fff"/></svg></button>
-      <button class="tab" data-t="epub"><svg class="i" viewBox="0 0 24 24"><use href="#i-edit"/></svg>Tạo EPUB</button>
-      <button class="tab on" data-t="shelf"><svg class="i" viewBox="0 0 24 24"><use href="#i-lib"/></svg>Tủ sách</button>
-      <button class="tab" data-t="lib">Thư viện</button>
-      <button class="tab" data-t="note"><svg class="i" viewBox="0 0 24 24"><use href="#i-file"/></svg>Ghi chú</button>
+      <button class="tab" data-tab="create"><span data-i="edit"></span>Tạo EPUB</button>
+      <button class="tab on" data-tab="shelf"><span data-i="lib"></span>Tủ sách</button>
+      <button class="tab" data-tab="store">Thư viện</button>
+      <button class="tab" data-tab="notes"><span data-i="file"></span>Ghi chú</button>
     </div>
   </div>
-  <div id="pane-shelf" style="display:flex;flex-direction:column;flex:1;min-height:0">
-    <div class="tools">
-      <div class="field"><svg class="i" viewBox="0 0 24 24"><use href="#i-search"/></svg><input id="q" placeholder="Tìm sách..."><button id="qPaste" aria-label="Dán"><svg class="i" viewBox="0 0 24 24"><use href="#i-clip"/></svg></button></div>
-      <button class="sq" id="addFile" aria-label="Thêm EPUB"><svg class="i" viewBox="0 0 24 24"><use href="#i-fplus"/></svg></button>
-      <button class="sq" id="addLink" aria-label="Dán link"><svg class="i" viewBox="0 0 24 24"><use href="#i-link"/></svg></button>
-      <button class="sq" id="addDrive" aria-label="Google Drive"><svg width="20" height="18" viewBox="0 0 24 21"><path d="m4 18 3-5h14l-3 5z" fill="#2684fc"/><path d="m8 0h8l8 13h-7z" fill="#ffba00"/><path d="m8 0 8 13-4 7-8-13z" fill="#00ac47" transform="translate(-4 0) translate(0 0)"/></svg></button>
-    </div>
-    <div class="list" id="list"></div>
+  <div class="tools" id="tools">
+    <label class="field"><span data-i="search"></span><input id="q" placeholder="Tìm sách..." autocomplete="off"><button id="qPaste" aria-label="Dán"><span data-i="clip"></span></button></label>
+    <button class="sq" id="addFile" aria-label="Thêm EPUB"><span data-i="filePlus"></span></button>
+    <button class="sq" id="addLink" aria-label="Dán link"><span data-i="link"></span></button>
+    <button class="sq" id="addDrive" aria-label="Google Drive"><span data-i="drive"></span></button>
   </div>
-  <div class="list empty" id="pane-other" style="display:none"></div>
-  <input type="file" id="file" accept=".epub,application/epub+zip" hidden>
-</section>
+  <div class="list" id="list"></div>
+  <input type="file" id="file" accept=".epub,application/epub+zip" multiple hidden>
+</div>
 
-<!-- ===== MÀN 2: ĐỌC ===== -->
-<section class="screen" id="reader">
-  <div class="tb" id="tb">
-    <div class="rtop">
-      <button class="sq back" id="back" aria-label="Quay lại"><svg class="i" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
-      <div class="title" id="rTitle"></div>
-      <button class="sq" id="tr" aria-label="Dịch"><svg class="i" viewBox="0 0 24 24"><use href="#i-lang"/></svg></button>
-      <button class="sq" id="tts" aria-label="Nghe"><svg class="i" viewBox="0 0 24 24"><use href="#i-head"/></svg></button>
-      <button class="sq" id="more" aria-label="Menu"><svg class="i" viewBox="0 0 24 24"><use href="#i-more"/></svg></button>
-    </div>
-    <div class="collapsible" id="coll" style="max-height:120px">
-      <div class="sub">
-        <div class="field" style="height:38px"><svg class="i" viewBox="0 0 24 24"><use href="#i-search"/></svg><input id="cq" placeholder="Tìm chương..."><button id="cPaste" aria-label="Dán"><svg class="i" viewBox="0 0 24 24"><use href="#i-clip"/></svg></button></div>
-        <div class="nav">
-          <button class="nbtn" id="prev"><svg class="i" viewBox="0 0 24 24"><use href="#i-left"/></svg>Trước</button>
-          <button class="nbtn sel" id="sel"><span id="selTxt"></span><svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><use href="#i-updown"/></svg></button>
-          <button class="nbtn" id="next">Sau<svg class="i" viewBox="0 0 24 24"><use href="#i-right"/></svg></button>
-          <div class="dd" id="dd"></div>
-        </div>
+<!-- ===== MÀN HÌNH 2: ĐỌC TRUYỆN ===== -->
+<div id="reader" class="screen hidden">
+  <div class="rtop" id="rtop">
+    <div class="collapsible">
+      <div class="rhead">
+        <button class="sq" id="back" aria-label="Quay lại"><span data-i="back"></span></button>
+        <div class="title" id="rtitle"></div>
+        <button class="sq" id="trans" aria-label="Dịch"><span data-i="lang"></span></button>
+        <button class="sq" id="tts" aria-label="Đọc"><span data-i="head"></span></button>
+        <button class="sq" id="more" aria-label="Tùy chọn"><span data-i="dots"></span></button>
+      </div>
+      <div class="rsearch"><label class="field"><span data-i="search"></span><input id="cq" placeholder="Tìm chương..." autocomplete="off"><button id="cPaste" aria-label="Dán"><span data-i="clip"></span></button></label></div>
+      <div class="nav">
+        <button class="nbtn" id="prev"><span data-i="chevL"></span>Trước</button>
+        <button class="nbtn sel" id="sel"><span id="selText"></span><span data-i="updown"></span></button>
+        <button class="nbtn" id="next">Sau<span data-i="chevR"></span></button>
       </div>
     </div>
-    <div class="menu" id="menu">
-      <div class="r">Cỡ chữ <span><button data-a="fs-">A−</button> <button data-a="fs+">A+</button></span></div>
-      <div class="r">Giãn dòng <span><button data-a="lh-">−</button> <button data-a="lh+">+</button></span></div>
-      <div class="r">Font <span><button data-f="sans">Sans</button> <button data-f="serif">Serif</button> <button data-f="mono">Mono</button></span></div>
+    <button class="toggle" id="toggle"><span data-i="chevU"></span><b style="font-weight:500">Thu nhỏ</b></button>
+    <div class="dd hidden" id="dd"></div>
+    <div class="menu hidden" id="menu">
+      <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1">A−</button><span id="vfs"></span><button data-k="fs" data-d="1">A+</button></div></div>
+      <div class="r">Giãn dòng<div class="step"><button data-k="lh" data-d="-1">−</button><span id="vlh"></span><button data-k="lh" data-d="1">+</button></div></div>
+      <div class="r">Font<select id="ff">
+        <option value="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,'Noto Sans','PingFang SC','Microsoft YaHei',sans-serif">Hệ thống</option>
+        <option value="Georgia,'Times New Roman','Songti SC','Noto Serif',serif">Serif</option>
+        <option value="ui-monospace,Menlo,Consolas,monospace">Mono</option></select></div>
     </div>
   </div>
-  <button class="fold" id="fold"><svg class="i" viewBox="0 0 24 24"><use href="#i-up"/></svg><span id="foldTxt">Thu nhỏ</span></button>
-  <div class="content" id="content"></div>
-  <div class="foot">
-    <div class="track"><i id="rbar" style="width:0"></i></div>
-    <div class="lbl"><span id="lblCh">Chương 1 / 1</span><b id="lblPct">0%</b></div>
+  <div id="scroller"><h2 id="ctitle"></h2><div id="content"></div></div>
+  <div class="rfoot">
+    <div class="bar"><i id="pbar"></i></div>
+    <div class="row"><span id="pch"></span><b id="ppct">0%</b></div>
   </div>
-</section>
+</div>
 
-<div id="busy">Đang xử lý EPUB...</div>
-<div id="toast"></div>
-
-<!-- Icon sprite (Lucide) -->
-<svg width="0" height="0" style="position:absolute"><defs>
-<g id="i-book"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></g>
-<g id="i-down"><path d="m6 9 6 6 6-6"/></g>
-<g id="i-up"><path d="m18 15-6-6-6 6"/></g>
-<g id="i-left"><path d="m15 18-6-6 6-6"/></g>
-<g id="i-right"><path d="m9 18 6-6-6-6"/></g>
-<g id="i-updown"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></g>
-<g id="i-search"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g>
-<g id="i-clip"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></g>
-<g id="i-fplus"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></g>
-<g id="i-link"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g>
-<g id="i-head"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></g>
-<g id="i-x"><path d="M18 6 6 18M6 6l12 12"/></g>
-<g id="i-back"><path d="m12 19-7-7 7-7M19 12H5"/></g>
-<g id="i-lang"><path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></g>
-<g id="i-more"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></g>
-<g id="i-edit"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></g>
-<g id="i-lib"><path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/></g>
-<g id="i-file"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></g>
-<g id="i-check"><path d="M20 6 9 17l-5-5"/></g>
-</defs></svg>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script>
-"use strict";
-/* ============ Tiện ích ============ */
-const $ = s => document.querySelector(s);
-const ic = (n, c='') => `<svg class="i ${c}" viewBox="0 0 24 24"><use href="#i-${n}"/></svg>`;
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fmtSize = b => b >= 1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(b/1024))+' KB';
-const fmtN = n => n.toLocaleString('vi-VN');
-function ago(t){const m=Math.floor((Date.now()-t)/60000);if(m<1)return'Vừa xong';if(m<60)return m+' phút trước';
-  const h=Math.floor(m/60);if(h<24)return h+' giờ trước';return Math.floor(h/24)+' ngày trước'}
-let tt; function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2600)}
-const busy = v => $('#busy').classList.toggle('on', v);
-async function paste(input){try{input.value=await navigator.clipboard.readText();input.dispatchEvent(new Event('input'))}catch{toast('Không thể truy cập clipboard')}}
-
-/* ============ IndexedDB: store "books" (metadata) + "files" (blob EPUB) ============ */
-const DB = new Promise((res, rej) => {
-  const r = indexedDB.open('thuvienxt', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('books',{keyPath:'id'}); r.result.createObjectStore('files') };
-  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-});
-async function tx(store, mode, fn){
-  const db = await DB;
-  return new Promise((res, rej) => {
-    const t = db.transaction(store, mode), o = fn(t.objectStore(store));
-    t.oncomplete = () => res(o && o.result); t.onerror = () => rej(t.error);
-  });
-}
-const dbAll = () => tx('books','readonly',s=>s.getAll());
-const dbGet = id => tx('books','readonly',s=>s.get(id));
-const dbPut = b => tx('books','readwrite',s=>s.put(b));
-const fileGet = id => tx('files','readonly',s=>s.get(id));
-async function bookSave(meta, blob){
-  const db = await DB;
-  return new Promise((res, rej) => {
-    const t = db.transaction(['books','files'],'readwrite');
-    t.objectStore('books').put(meta); t.objectStore('files').put(blob, meta.id);
-    t.oncomplete = res; t.onerror = () => rej(t.error);
-  });
-}
-async function bookDel(id){
-  const db = await DB;
-  return new Promise(res => { const t = db.transaction(['books','files'],'readwrite');
-    t.objectStore('books').delete(id); t.objectStore('files').delete(id); t.oncomplete = res });
-}
-
-/* ============ Parse EPUB (JSZip) ============ */
-const xml = (t, type='application/xml') => {
-  const d = new DOMParser().parseFromString(t, type);
-  if (d.querySelector('parsererror')) throw new Error('XML lỗi');
-  return d;
-};
-const dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')+1) : '';
-function resolve(base, href){ // ghép đường dẫn tương đối, xử lý ../
-  const parts = (base + decodeURIComponent(href.split('#')[0])).split('/'), out = [];
-  for (const p of parts){ if (p==='..') out.pop(); else if (p && p!=='.') out.push(p) }
-  return out.join('/');
-}
-const byName = (doc, n) => [...doc.getElementsByTagName('*')].filter(e => e.localName === n);
-
-async function readText(zip, path){
-  const f = zip.file(path) || zip.file(decodeURIComponent(path));
-  if (!f) throw new Error('Thiếu file: ' + path);
-  return f.async('string');
-}
-/** Đọc cấu trúc sách: tiêu đề, danh sách chương (spine + toc), ảnh bìa */
-async function parseEpub(zip){
-  const container = xml(await readText(zip, 'META-INF/container.xml'));
-  const opfPath = byName(container,'rootfile')[0]?.getAttribute('full-path');
-  if (!opfPath) throw new Error('Không tìm thấy file OPF');
-  const base = dirOf(opfPath), opf = xml(await readText(zip, opfPath));
-  const items = {};
-  byName(opf,'item').forEach(i => items[i.getAttribute('id')] = {href:i.getAttribute('href'), type:i.getAttribute('media-type'), props:i.getAttribute('properties')||''});
-  const spine = byName(opf,'itemref').filter(r => r.getAttribute('linear')!=='no').map(r => items[r.getAttribute('idref')]).filter(Boolean);
-  if (!spine.length) throw new Error('EPUB không có nội dung (spine trống)');
-  const title = byName(opf,'title')[0]?.textContent.trim() || 'Không tên';
-
-  // Bảng mục lục: nav.xhtml (EPUB3) hoặc toc.ncx (EPUB2)
-  const toc = {};
-  const addToc = (href, label) => { const k = resolve(base, href); if (label && !toc[k]) toc[k] = label.replace(/\s+/g,' ').trim() };
-  try{
-    const nav = Object.values(items).find(i => i.props.includes('nav'));
-    if (nav){
-      const d = xml(await readText(zip, resolve(base, nav.href)), 'text/html');
-      d.querySelectorAll('nav a[href]').forEach(a => addToc(a.getAttribute('href').replace(/^/, ''), a.textContent));
-      // nav nằm ở thư mục khác OPF thì href tương đối so với nav
-      const nb = dirOf(resolve(base, nav.href));
-      if (nb !== base){ for (const k in toc) delete toc[k];
-        d.querySelectorAll('nav a[href]').forEach(a => { const k = resolve(nb, a.getAttribute('href')); if(!toc[k]) toc[k]=a.textContent.replace(/\s+/g,' ').trim() }) }
-    }
-  }catch{}
-  if (!Object.keys(toc).length){
-    try{
-      const ncx = Object.values(items).find(i => i.type === 'application/x-dtbncx+xml');
-      if (ncx){
-        const nb = dirOf(resolve(base, ncx.href)), d = xml(await readText(zip, resolve(base, ncx.href)));
-        byName(d,'navPoint').forEach(np => {
-          const lab = byName(np,'text')[0]?.textContent, src = byName(np,'content')[0]?.getAttribute('src');
-          if (lab && src){ const k = resolve(nb, src); if(!toc[k]) toc[k]=lab.replace(/\s+/g,' ').trim() }
-        });
-      }
-    }catch{}
-  }
-  const chapters = spine.map((it, i) => { const p = resolve(base, it.href); return {path:p, title: toc[p] || 'Chương ' + (i+1)} });
-
-  // Ảnh bìa
-  let cover = null;
-  try{
-    const metaId = byName(opf,'meta').find(m => m.getAttribute('name')==='cover')?.getAttribute('content');
-    const ci = Object.values(items).find(i => i.props.includes('cover-image')) || items[metaId];
-    if (ci){ const f = zip.file(resolve(base, ci.href)); if (f) cover = new Blob([await f.async('uint8array')], {type: ci.type||'image/jpeg'}) }
-  }catch{}
-  return {title, chapters, cover};
-}
-
-async function importFile(file){
-  if (!window.JSZip) return toast('Chưa tải được JSZip (cần mạng lần đầu)');
-  busy(true);
-  try{
-    const zip = await JSZip.loadAsync(file);
-    const info = await parseEpub(zip);
-    const meta = {id: Date.now()+'-'+Math.random().toString(36).slice(2,6), name: info.title || file.name.replace(/\.epub$/i,''),
-      size: file.size, added: Date.now(), chapters: info.chapters, cover: info.cover, ch: 0, scroll: 0};
-    await bookSave(meta, file);
-    await renderShelf(); toast('Đã thêm: ' + meta.name);
-  }catch(e){ console.error(e); toast('File EPUB hỏng hoặc không hợp lệ: ' + e.message) }
-  busy(false);
-}
-async function importUrl(url){
-  if (/drive\.google\.com/.test(url)){ const m = url.match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/); if (m) url = 'https://drive.google.com/uc?export=download&id=' + (m[1]||m[2]) }
-  busy(true);
-  try{
-    const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
-    const b = await r.blob(); busy(false); await importFile(b); return;
-  }catch(e){ toast('Không tải được link (có thể bị chặn CORS). Hãy tải file về rồi thêm từ máy.') }
-  busy(false);
-}
-
-/* ============ Màn tủ sách ============ */
-async function renderShelf(){
-  const kw = $('#q').value.trim().toLowerCase();
-  const books = (await dbAll()).sort((a,b)=>b.added-a.added).filter(b => b.name.toLowerCase().includes(kw));
-  const el = $('#list');
-  if (!books.length){ el.innerHTML = `<div class="empty">${ic('book')}<br>${kw?'Không tìm thấy sách':'Chưa có sách nào.<br>Nhấn nút thêm file để nhập EPUB.'}</div>`; return }
-  el.innerHTML = '';
-  for (const b of books){
-    const n = b.chapters.length, row = document.createElement('div'); row.className = 'book';
-    const pct = n ? (b.ch+1)/n*100 : 0;
-    row.innerHTML = (b.cover ? `<img class="cover" alt="">` : `<div class="cover">${esc([...b.name][0]||'?').toUpperCase()}</div>`) +
-      `<div class="binfo"><div class="bname">${esc(b.name)}</div>
-       <div class="meta"><span class="badge">📚 Thư viện</span><span>${ago(b.added)} · ${fmtSize(b.size)}</span><button class="pill" data-tts aria-label="Nghe">${ic('head')}</button></div>
-       <div class="prog"><div class="track"><i style="width:${pct}%"></i></div><span>Ch.${b.ch+1} / ${fmtN(n)}</span></div></div>
-       <button class="del" aria-label="Xóa">${ic('x')}</button>`;
-    if (b.cover){ const im = row.querySelector('img'); im.src = URL.createObjectURL(b.cover); im.onload = () => URL.revokeObjectURL(im.src) }
-    row.onclick = e => {
-      if (e.target.closest('.del')){ if (confirm('Xóa "'+b.name+'"?')) bookDel(b.id).then(renderShelf); return }
-      openBook(b.id, !!e.target.closest('[data-tts]'));
-    };
-    el.appendChild(row);
-  }
-}
-const placeholders = {
-  yt:['Tạo EPUB từ YouTube','Chức năng sẽ được bổ sung sau.'], epub:['Tạo EPUB','Chức năng sẽ được bổ sung sau.'],
-  lib:['Thư viện','Chưa có nội dung. Sẽ bổ sung sau.'], note:['Ghi chú','Chưa có ghi chú nào.']
-};
-$('#tabs').onclick = e => {
-  const t = e.target.closest('.tab'); if (!t) return;
-  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
-  const k = t.dataset.t, shelf = k === 'shelf', o = $('#pane-other');
-  $('#pane-shelf').style.display = shelf ? 'flex' : 'none'; o.style.display = shelf ? 'none' : 'block';
-  if (!shelf) o.innerHTML = `${ic('file')}<div style="font-weight:700;color:var(--tx);margin-bottom:6px">${placeholders[k][0]}</div>${placeholders[k][1]}`;
-};
-$('#foldTabs').onclick = () => { const t = $('#tabs'); t.style.display = t.style.display==='none' ? '' : 'none' };
-$('#q').oninput = renderShelf; $('#qPaste').onclick = () => paste($('#q'));
-$('#addFile').onclick = () => $('#file').click();
-$('#file').onchange = e => { const f = e.target.files[0]; e.target.value=''; if (f) importFile(f) };
-$('#addLink').onclick = () => { const u = prompt('Dán link file .epub:'); if (u) importUrl(u.trim()) };
-$('#addDrive').onclick = () => { const u = prompt('Dán link chia sẻ Google Drive:'); if (u) importUrl(u.trim()) };
-
-/* ============ Màn đọc ============ */
-let cur = null, zip = null, chIdx = 0, blobUrls = [], saveT = 0, ready = false;
-const content = $('#content');
-
-async function openBook(id, speak){
-  if (!window.JSZip) return toast('Chưa tải được JSZip (cần mạng lần đầu)');
-  busy(true);
-  try{
-    cur = await dbGet(id); zip = await JSZip.loadAsync(await fileGet(id));
-    $('#rTitle').textContent = cur.name;
-    $('#home').classList.remove('on'); $('#reader').classList.add('on');
-    await loadChapter(Math.min(cur.ch||0, cur.chapters.length-1), cur.scroll||0);
-    if (speak) startTTS();
-  }catch(e){ console.error(e); toast('Không mở được sách: ' + e.message) }
-  busy(false);
-}
-async function closeBook(){
-  stopTTS(); await saveProgress(); cur = zip = null;
-  $('#reader').classList.remove('on'); $('#home').classList.add('on'); renderShelf();
-}
-/** Chỉ parse đúng 1 chương khi mở */
-async function loadChapter(i, scroll=0){
-  stopTTS(); ready = false; chIdx = i;
-  const ch = cur.chapters[i];
-  blobUrls.forEach(URL.revokeObjectURL); blobUrls = [];
-  content.innerHTML = `<h2>${esc(ch.title)}</h2>`;
-  try{
-    const raw = await readText(zip, ch.path);
-    let doc; try{ doc = xml(raw, 'application/xhtml+xml') }catch{ doc = new DOMParser().parseFromString(raw, 'text/html') }
-    const body = doc.body || doc.getElementsByTagName('body')[0] || doc.documentElement;
-    const blocks = body.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,img,image');
-    const frag = document.createDocumentFragment(), base = dirOf(ch.path);
-    for (const b of blocks){
-      if (b.closest('blockquote') && b.localName !== 'blockquote' && b.localName !== 'img') { if (b.parentElement.closest('blockquote')!==b) {} }
-      const ln = b.localName;
-      if (ln === 'img' || ln === 'image'){
-        const src = b.getAttribute('src') || b.getAttribute('href') || b.getAttribute('xlink:href'); if (!src) continue;
-        const f = zip.file(resolve(base, src)); if (!f) continue;
-        const u = URL.createObjectURL(new Blob([await f.async('uint8array')])); blobUrls.push(u);
-        const im = document.createElement('img'); im.src = u; frag.appendChild(im); continue;
-      }
-      if (b.querySelector('p,li,blockquote')) continue; // chỉ lấy khối lá
-      const t = b.textContent.replace(/\s+/g,' ').trim(); if (!t) continue;
-      const p = document.createElement('p'); p.textContent = t; frag.appendChild(p);
-    }
-    if (!frag.childNodes.length){ // fallback: tách theo dòng
-      body.textContent.split(/\n+/).map(s=>s.trim()).filter(Boolean).forEach(s => { const p=document.createElement('p'); p.textContent=s; frag.appendChild(p) });
-    }
-    content.appendChild(frag);
-  }catch(e){ content.insertAdjacentHTML('beforeend', `<p style="color:var(--tx2)">Không đọc được chương này (${esc(e.message)}).</p>`) }
-  content.scrollTop = scroll;
-  updateUI(); ready = true; saveProgress();
-}
-function updateUI(){
-  const n = cur.chapters.length;
-  $('#selTxt').textContent = `${chIdx+1}. ${cur.chapters[chIdx].title}`;
-  $('#prev').disabled = chIdx <= 0; $('#next').disabled = chIdx >= n-1;
-  $('#lblCh').textContent = `Chương ${fmtN(chIdx+1)} / ${fmtN(n)}`;
-  onScroll();
-}
-function pct(){ const m = content.scrollHeight - content.clientHeight; return m > 0 ? Math.min(100, Math.round(content.scrollTop/m*100)) : 100 }
-function onScroll(){
-  if (!cur) return; const p = pct();
-  $('#rbar').style.width = p+'%'; $('#lblPct').textContent = p+'%';
-  if (ready){ clearTimeout(saveT); saveT = setTimeout(saveProgress, 500) }
-}
-async function saveProgress(){
-  if (!cur || !ready) return; cur.ch = chIdx; cur.scroll = content.scrollTop; await dbPut(cur);
-}
-content.addEventListener('scroll', onScroll, {passive:true});
-const go = d => { const i = chIdx + d; if (cur && i >= 0 && i < cur.chapters.length) loadChapter(i) };
-$('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1); $('#back').onclick = closeBook;
-document.addEventListener('keydown', e => {
-  if (!$('#reader').classList.contains('on') || e.target.tagName === 'INPUT') return;
-  if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1);
-});
-// Vuốt ngang để chuyển chương
-let sx = 0, sy = 0;
-content.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY }, {passive:true});
-content.addEventListener('touchend', e => {
-  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy)*1.8) go(dx < 0 ? 1 : -1);
-});
-
-/* Dropdown chọn chương + tìm chương */
-const dd = $('#dd');
-function renderDD(){
-  const kw = $('#cq').value.trim().toLowerCase(); let h = '', c = 0;
-  cur.chapters.forEach((ch, i) => {
-    const label = `${i+1}. ${ch.title}`;
-    if (kw && !label.toLowerCase().includes(kw)) return;
-    if (++c > 400) return; // giới hạn DOM khi danh sách rất dài; lọc để thu hẹp
-    h += `<div data-i="${i}" class="${i===chIdx?'cur':''}">${i===chIdx?ic('check'):''}${esc(label)}</div>`;
-  });
-  dd.innerHTML = h || '<div class="none">Không có chương phù hợp</div>';
-  if (c > 400) dd.insertAdjacentHTML('beforeend', '<div class="none">… dùng ô tìm chương để lọc thêm</div>');
-}
-function openDD(){ if (!cur) return; renderDD(); dd.classList.add('on'); dd.querySelector('.cur')?.scrollIntoView({block:'center'}) }
-$('#sel').onclick = e => { e.stopPropagation(); dd.classList.contains('on') ? dd.classList.remove('on') : openDD() };
-dd.onclick = e => { const d = e.target.closest('[data-i]'); if (d){ dd.classList.remove('on'); loadChapter(+d.dataset.i) } };
-$('#cq').oninput = () => { openDD() }; $('#cPaste').onclick = () => paste($('#cq'));
-document.addEventListener('click', e => {
-  if (!e.target.closest('#dd')) dd.classList.remove('on');
-  if (!e.target.closest('#menu') && !e.target.closest('#more')) $('#menu').classList.remove('on');
-});
-
-/* Thu nhỏ thanh công cụ */
-$('#fold').onclick = () => {
-  const h = $('#tb').classList.toggle('hide'); dd.classList.remove('on');
-  $('#foldTxt').textContent = h ? 'Mở rộng' : 'Thu nhỏ';
-  $('#fold svg use').setAttribute('href', h ? '#i-down' : '#i-up');
-};
-
-/* Cài đặt hiển thị: cỡ chữ / giãn dòng / font */
-const fonts = {sans:'-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif', serif:'Georgia,"Noto Serif","Times New Roman",serif', mono:'ui-monospace,Menlo,Consolas,monospace'};
-const S = Object.assign({fs:20, lh:1.9, f:'sans'}, JSON.parse(localStorage.getItem('xt-set')||'{}'));
-function applySet(){
-  const r = document.documentElement.style;
-  r.setProperty('--fs', S.fs+'px'); r.setProperty('--lh', S.lh); r.setProperty('--rf', fonts[S.f]);
-  document.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === S.f));
-  localStorage.setItem('xt-set', JSON.stringify(S));
-}
-$('#more').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('on') };
-$('#menu').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.f) S.f = b.dataset.f;
-  const a = b.dataset.a;
-  if (a === 'fs+') S.fs = Math.min(36, S.fs+1); if (a === 'fs-') S.fs = Math.max(12, S.fs-1);
-  if (a === 'lh+') S.lh = Math.min(3, +(S.lh+.1).toFixed(1)); if (a === 'lh-') S.lh = Math.max(1.2, +(S.lh-.1).toFixed(1));
-  applySet();
-};
-applySet();
-
-/* TTS (speechSynthesis): đọc từng đoạn, tô sáng đoạn đang đọc */
-let speaking = false;
-function stopTTS(){ speaking = false; if ('speechSynthesis' in window) speechSynthesis.cancel(); content.querySelectorAll('.tts').forEach(p=>p.classList.remove('tts')); $('#tts').style.color = '' }
-function startTTS(){
-  if (!('speechSynthesis' in window)) return toast('Thiết bị không hỗ trợ đọc văn bản');
-  const ps = [...content.querySelectorAll('p')]; if (!ps.length) return;
-  speaking = true; $('#tts').style.color = 'var(--ac)'; let i = 0;
-  const next = () => {
-    if (!speaking) return;
-    if (i >= ps.length){ stopTTS(); if (chIdx < cur.chapters.length-1) loadChapter(chIdx+1).then(startTTS); return }
-    const p = ps[i++]; p.classList.add('tts'); p.scrollIntoView({block:'center', behavior:'smooth'});
-    const u = new SpeechSynthesisUtterance(p.textContent); u.lang = /[\u4e00-\u9fff]/.test(p.textContent) ? 'zh-CN' : 'vi-VN';
-    u.onend = () => { p.classList.remove('tts'); next() }; u.onerror = () => { p.classList.remove('tts'); if (speaking) next() };
-    speechSynthesis.speak(u);
-  };
-  next();
-}
-$('#tts').onclick = () => speaking ? stopTTS() : startTTS();
-$('#tr').onclick = () => toast('Chức năng dịch sẽ được bổ sung sau');
-
-renderShelf();
-</script>
+<script src="js/utils.js"></script>
+<script src="js/epub.js"></script>
+<script src="js/library.js"></script>
+<script src="js/reader.js"></script>
 </body>
 </html>

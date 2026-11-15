@@ -1,0 +1,47 @@
+/* ============ Icon (Lucide, SVG inline) ============ */
+const P = {
+  book:'<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  chevD:'<path d="m6 9 6 6 6-6"/>', chevU:'<path d="m18 15-6-6-6 6"/>',
+  chevL:'<path d="m15 18-6-6 6-6"/>', chevR:'<path d="m9 18 6-6-6-6"/>',
+  updown:'<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  clip:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+  filePlus:'<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  head:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  back:'<path d="m12 19-7-7 7-7M19 12H5"/>',
+  lang:'<path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/>',
+  dots:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  edit:'<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
+  lib:'<path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/>',
+  file:'<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+};
+const ic = (n,s) => `<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${P[n]}</svg>`;
+const YT = '<svg viewBox="0 0 24 24" style="width:26px;height:20px"><rect x="1" y="4" width="22" height="16" rx="5" fill="#ff0000"/><path d="M10 9l5 3-5 3z" fill="#fff"/></svg>';
+const DRIVE = '<svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M8 3h8l6 10h-8z" fill="#fbbc04"/><path d="M8 3 2 13l4 7 6-10z" fill="#0f9d58"/><path d="M6 20h13l3-7H9z" fill="#4285f4"/></svg>';
+document.querySelectorAll('[data-i]').forEach(e => {
+  const k = e.dataset.i; e.outerHTML = k==='yt' ? YT : k==='drive' ? DRIVE : ic(k);
+});
+const $ = id => document.getElementById(id);
+
+/* ============ Tiện ích ============ */
+function toast(msg, ms=2600){
+  const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t);
+  setTimeout(()=>t.remove(), ms);
+}
+let spinEl;
+const busy = (on,txt='Đang xử lý...') => { spinEl?.remove(); if(on){ spinEl=document.createElement('div'); spinEl.className='spin'; spinEl.textContent=txt; document.body.appendChild(spinEl);} };
+const fmtNum = n => n.toLocaleString('vi-VN');
+const fmtSize = b => (b/1048576).toFixed(1)+' MB';
+function ago(t){
+  const s=(Date.now()-t)/1000;
+  if(s<60) return 'Vừa xong';
+  if(s<3600) return Math.floor(s/60)+' phút trước';
+  if(s<86400) return Math.floor(s/3600)+' giờ trước';
+  return Math.floor(s/86400)+' ngày trước';
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const debounce = (f,ms) => { let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>f(...a),ms); }; };
+
