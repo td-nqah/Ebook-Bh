@@ -1,0 +1,108 @@
+/* ============ PWA + bền vững dữ liệu + sao lưu/khôi phục ============ */
+
+// 1. Đăng ký service worker (cần https hoặc localhost) và xin lưu trữ bền vững
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW lỗi', e));
+}
+navigator.storage?.persist?.().catch(() => {});
+
+// 2. Cài lên màn hình chính
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+async function installApp() {
+  if (isStandalone()) return toast('Đã cài rồi, bạn đang dùng bản app');
+  if (installEvt) { installEvt.prompt(); installEvt = null; return; }
+  alert(/iphone|ipad|ipod/i.test(navigator.userAgent)
+    ? 'Trên Safari: bấm nút Chia sẻ (hình vuông có mũi tên) → "Thêm vào Màn hình chính".\nDữ liệu của app sẽ không bị xóa khi bạn xóa lịch sử Safari.'
+    : 'Mở menu trình duyệt → "Cài đặt ứng dụng" / "Thêm vào màn hình chính".');
+}
+
+// 3. Xuất file (ưu tiên share sheet trên điện thoại, nếu không thì tải về)
+async function outFile(blob, name) {
+  const f = new File([blob], name, { type: blob.type });
+  if (navigator.canShare?.({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: name }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
+const progOf = b => ({ name: b.name, size: b.size, added: b.added, opened: b.opened, chapter: b.chapter, scroll: b.scroll, total: b.total });
+
+// Sao lưu nhẹ: chỉ tiến độ đọc (JSON)
+async function exportProgress() {
+  if (!books.length) return toast('Chưa có sách để sao lưu');
+  const data = JSON.stringify({ app: 'EbookByHeu', v: 1, books: books.map(progOf) });
+  await outFile(new Blob([data], { type: 'application/json' }), `EbookByHeu-tiendo-${stamp()}.json`);
+}
+// Sao lưu đầy đủ: tiến độ + file EPUB (zip, không nén)
+async function exportAll() {
+  if (!books.length) return toast('Chưa có sách để sao lưu');
+  busy(true, 'Đang tạo bản sao lưu...');
+  try {
+    await loadJSZip();
+    const z = new JSZip();
+    z.file('meta.json', JSON.stringify({ app: 'EbookByHeu', v: 1, books: books.map(progOf) }));
+    for (let i = 0; i < books.length; i++) z.file(`books/${i}.epub`, await dbGetFile(books[i].id));
+    const blob = await z.generateAsync({ type: 'blob', compression: 'STORE' });
+    busy(false);
+    await outFile(blob, `EbookByHeu-backup-${stamp()}.zip`);
+  } catch (e) { busy(false); toast('Sao lưu lỗi: ' + e.message, 4000); }
+}
+
+// Khôi phục từ .json (chỉ tiến độ, khớp theo tên + dung lượng) hoặc .zip (cả sách)
+async function applyProg(b, p) {
+  Object.assign(b, { chapter: Math.min(p.chapter || 0, b.total - 1), scroll: p.scroll || 0, opened: p.opened });
+  await dbPutMeta(b);
+}
+async function restoreFile(file) {
+  busy(true, 'Đang khôi phục...');
+  let ok = 0, miss = 0;
+  try {
+    let meta, zip = null;
+    if (/\.json$/i.test(file.name)) meta = JSON.parse(await file.text());
+    else {
+      await loadJSZip(); zip = await JSZip.loadAsync(file);
+      meta = JSON.parse(await zip.file('meta.json').async('string'));
+    }
+    if (meta.app !== 'EbookByHeu' || !Array.isArray(meta.books)) throw new Error('Không phải file sao lưu của EbookByHeu');
+    for (let i = 0; i < meta.books.length; i++) {
+      const p = meta.books[i], cur = books.find(b => b.name === p.name && b.size === p.size);
+      if (cur) { await applyProg(cur, p); ok++; }
+      else if (zip && zip.file(`books/${i}.epub`)) {
+        try { await addBlob(await zip.file(`books/${i}.epub`).async('blob'), p.name + '.epub', p); ok++; }
+        catch (e) { miss++; }
+      } else miss++;
+      books = await dbAll();
+    }
+    toast(`Đã khôi phục ${ok} sách` + (miss ? `, bỏ qua ${miss} (chưa có file EPUB)` : ''), 4500);
+  } catch (e) { toast('Khôi phục lỗi: ' + e.message, 4500); }
+  busy(false); refresh();
+}
+
+// 4. Menu ở nút chevron góc phải header
+const menuEl = document.createElement('div');
+menuEl.className = 'pop hidden';
+menuEl.innerHTML = `
+  <button data-a="prog">Sao lưu tiến độ (nhẹ)</button>
+  <button data-a="all">Sao lưu cả sách (.zip)</button>
+  <button data-a="restore">Khôi phục từ file</button>
+  <button data-a="install">Cài lên màn hình chính</button>
+  <button data-a="tabs">Ẩn / hiện thanh tab</button>
+  <input type="file" id="restoreFile" accept=".json,.zip,application/json,application/zip" hidden>`;
+document.body.appendChild(menuEl);
+$('hdrBtn').onclick = e => { e.stopPropagation(); menuEl.classList.toggle('hidden'); };
+document.addEventListener('click', e => { if (!e.target.closest('.pop')) menuEl.classList.add('hidden'); });
+menuEl.addEventListener('click', e => {
+  const a = e.target.closest('button')?.dataset.a; if (!a) return;
+  menuEl.classList.add('hidden');
+  if (a === 'prog') exportProgress();
+  else if (a === 'all') exportAll();
+  else if (a === 'restore') $('restoreFile').click();
+  else if (a === 'install') installApp();
+  else if (a === 'tabs') $('tabs').classList.toggle('hidden');
+});
+$('restoreFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFile(f); };

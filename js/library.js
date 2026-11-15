@@ -42,10 +42,9 @@ $('qPaste').onclick = async()=>{ try{ $('q').value=await navigator.clipboard.rea
 document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
   tab=t.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t)); renderLib();
 });
-$('hdrBtn').onclick = ()=>{ const h=$('tabs').classList.toggle('hidden'); $('hdrBtn').style.transform=h?'rotate(180deg)':''; };
 
 // Thêm sách
-async function addBlob(blob, fname){
+async function addBlob(blob, fname, prog={}){
   await loadJSZip();
   let zip, info;
   try{ zip = await JSZip.loadAsync(blob); info = await parseEpub(zip); }
@@ -53,7 +52,9 @@ async function addBlob(blob, fname){
   const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random());
   const name = info.title || fname.replace(/\.epub$/i,'');
   await dbPutFile(id, blob);
-  await dbPutMeta({id,name,size:blob.size,added:Date.now(),cover:info.cover,total:info.chapters.length,chapter:0,scroll:0});
+  const total=info.chapters.length;
+  await dbPutMeta({id,name,size:blob.size,added:prog.added||Date.now(),opened:prog.opened,cover:info.cover,total,chapter:Math.min(prog.chapter||0,total-1),scroll:prog.scroll||0});
+  return id;
 }
 async function addFiles(files){
   busy(true,'Đang nhập sách...');
