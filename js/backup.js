@@ -35,8 +35,8 @@ const progOf = b => ({ name: b.name, size: b.size, added: b.added, opened: b.ope
 // Sao lưu nhẹ: chỉ tiến độ đọc (JSON)
 async function exportProgress() {
   if (!books.length) return toast('Chưa có sách để sao lưu');
-  const data = JSON.stringify({ app: 'EbookByHeu', v: 1, books: books.map(progOf) });
-  await outFile(new Blob([data], { type: 'application/json' }), `EbookByHeu-tiendo-${stamp()}.json`);
+  const data = JSON.stringify({ app: 'EBH', v: 1, books: books.map(progOf) });
+  await outFile(new Blob([data], { type: 'application/json' }), `EBH-tiendo-${stamp()}.json`);
 }
 // Sao lưu đầy đủ: tiến độ + file EPUB (zip, không nén)
 async function exportAll() {
@@ -45,11 +45,11 @@ async function exportAll() {
   try {
     await loadJSZip();
     const z = new JSZip();
-    z.file('meta.json', JSON.stringify({ app: 'EbookByHeu', v: 1, books: books.map(progOf) }));
+    z.file('meta.json', JSON.stringify({ app: 'EBH', v: 1, books: books.map(progOf) }));
     for (let i = 0; i < books.length; i++) z.file(`books/${i}.epub`, await dbGetFile(books[i].id));
     const blob = await z.generateAsync({ type: 'blob', compression: 'STORE' });
     busy(false);
-    await outFile(blob, `EbookByHeu-backup-${stamp()}.zip`);
+    await outFile(blob, `EBH-backup-${stamp()}.zip`);
   } catch (e) { busy(false); toast('Sao lưu lỗi: ' + e.message, 4000); }
 }
 
@@ -68,7 +68,7 @@ async function restoreFile(file) {
       await loadJSZip(); zip = await JSZip.loadAsync(file);
       meta = JSON.parse(await zip.file('meta.json').async('string'));
     }
-    if (meta.app !== 'EbookByHeu' || !Array.isArray(meta.books)) throw new Error('Không phải file sao lưu của EbookByHeu');
+    if (meta.app !== 'EBH' && meta.app !== 'EbookByHeu' || !Array.isArray(meta.books)) throw new Error('Không phải file sao lưu của EbookByHeu');
     for (let i = 0; i < meta.books.length; i++) {
       const p = meta.books[i], cur = books.find(b => b.name === p.name && b.size === p.size);
       if (cur) { await applyProg(cur, p); ok++; }
