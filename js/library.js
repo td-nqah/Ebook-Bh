@@ -23,7 +23,7 @@ function renderLib(){
       <div class="cover">${cv}</div>
       <div class="binfo">
         <div class="bname">${esc(b.name)}</div>
-        <div class="meta"><span class="badge">📚 Thư viện</span><span>${ago(b.added)} · ${fmtSize(b.size)}</span><button class="pill" data-act="tts" aria-label="Nghe">${ic('head')}</button></div>
+        <div class="meta"><span>${ago(b.added)} · ${fmtSize(b.size)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${b.chapter+1} / ${b.total}</span></div>
       </div>
       <button class="del" data-act="del" aria-label="Xóa">${ic('x')}</button></div>`;
