@@ -1,6 +1,6 @@
 {
-  "name": "EBH",
-  "short_name": "EBH",
+  "name": "E-BookByHeu",
+  "short_name": "E-BookByHeu",
   "description": "Đọc truyện EPUB, chỉ dark mode",
   "start_url": "./index.html",
   "scope": "./",
