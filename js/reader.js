@@ -175,11 +175,10 @@ $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 // Nạp danh sách giọng đọc có sẵn trên thiết bị/trình duyệt
 function loadVoices(){
   if(!('speechSynthesis' in window)) return;
-  const list=speechSynthesis.getVoices().slice().sort((a,b)=>{
-    const rank=l=>/^vi/i.test(l)?0:/^zh/i.test(l)?1:2;
-    return rank(a.lang)-rank(b.lang) || a.name.localeCompare(b.name);
-  });
-  VOICES=[{v:'',t:'Mặc định'},...list.map(v=>({v:v.voiceURI,t:`${v.name} (${v.lang})`}))];
+  const list=speechSynthesis.getVoices()
+    .filter(v=>/^vi/i.test(v.lang))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+  VOICES=[{v:'',t:'Mặc định'},...list.map(v=>({v:v.voiceURI,t:v.name}))];
   if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
 }
 if('speechSynthesis' in window){
