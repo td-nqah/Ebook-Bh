@@ -73,13 +73,10 @@
     <div class="menu hidden" id="menu">
       <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1">−</button><span id="vfs"></span><button data-k="fs" data-d="1">+</button></div></div>
       <div class="r">Giãn dòng<div class="step"><button data-k="lh" data-d="-1">−</button><span id="vlh"></span><button data-k="lh" data-d="1">+</button></div></div>
-      <div class="r">Font<select id="ff">
-        <option value="-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,'Noto Sans','PingFang SC','Microsoft YaHei',sans-serif">Hệ thống</option>
-        <option value="'Times New Roman',Times,'Noto Serif',serif">Times New Roman</option>
-        <option value="Georgia,'Times New Roman','Songti SC','Noto Serif',serif">Serif</option>
-        <option value="ui-monospace,Menlo,Consolas,monospace">Mono</option></select></div>
-      <div class="r">Giọng đọc<select id="voice"><option value="">Mặc định</option></select></div>
+      <div class="r">Font<button type="button" class="msel" id="ffBtn"><span id="ffText">Hệ thống</span><span data-i="updown"></span></button></div>
+      <div class="r">Giọng đọc<button type="button" class="msel" id="voiceBtn"><span id="voiceText">Mặc định</span><span data-i="updown"></span></button></div>
     </div>
+    <div class="dd mdd hidden" id="mdd"></div>
   </div>
   <div id="scroller"><h2 id="ctitle"></h2><div id="content"></div></div>
   <div class="rfoot">

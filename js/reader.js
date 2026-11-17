@@ -1,13 +1,21 @@
 /* ============ ĐỌC TRUYỆN ============ */
 let R=null;            // {meta, zip, chapters, idx}
 let imgUrls=[];
+const FONTS=[
+  {v:"-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,'Noto Sans','PingFang SC','Microsoft YaHei',sans-serif",t:'Hệ thống'},
+  {v:"'Times New Roman',Times,'Noto Serif',serif",t:'Times New Roman'},
+  {v:"Georgia,'Times New Roman','Songti SC','Noto Serif',serif",t:'Serif'},
+  {v:"ui-monospace,Menlo,Consolas,monospace",t:'Mono'}
+];
+let VOICES=[{v:'',t:'Mặc định'}];
 const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":20,"lh":1.9,"ff":""}');
 function applySet(){
   const d=document.documentElement.style;
   d.setProperty('--fs',S.fs+'px'); d.setProperty('--lh',S.lh);
   if(S.ff) d.setProperty('--ff',S.ff);
   $('vfs').textContent=S.fs; $('vlh').textContent=S.lh.toFixed(1);
-  if(S.ff) $('ff').value=S.ff;
+  if($('ffText')) $('ffText').textContent=(FONTS.find(f=>f.v===S.ff)||FONTS[0]).t;
+  if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
   localStorage.setItem('xt-set',JSON.stringify(S));
 }
 applySet();
@@ -102,7 +110,7 @@ $('back').onclick=async()=>{
 $('prev').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx-1); };
 $('next').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx+1); };
 function setMin(m){
-  $('rtop').classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden');
+  $('rtop').classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
 }
 $('fold').onclick=()=>setMin(true);
@@ -127,32 +135,52 @@ $('dd').addEventListener('click',e=>{
   closeDD(); showChapter(+it.dataset.i);
 });
 document.addEventListener('click',e=>{
-  if(!e.target.closest('#dd,#menu,#more')){ closeDD(); $('menu').classList.add('hidden'); }
+  if(!e.target.closest('#dd,#menu,#more,#mdd')){ closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden'); }
 });
 
-// Menu ba chấm: cỡ chữ, giãn dòng, font
-$('more').onclick=e=>{ e.stopPropagation(); closeDD(); $('menu').classList.toggle('hidden'); };
+// Menu ba chấm: cỡ chữ, giãn dòng, font, giọng đọc
+let mddKind='';
+function openMenuDD(kind){
+  const mdd=$('mdd');
+  if(!mdd.classList.contains('hidden') && mddKind===kind){ mdd.classList.add('hidden'); return; }
+  mddKind=kind;
+  const items=kind==='ff'?FONTS:VOICES;
+  const curVal=kind==='ff'?(S.ff||FONTS[0].v):(S.voice||'');
+  mdd.innerHTML=items.map((it,i)=>{
+    const cur=it.v===curVal;
+    return `<div class="it${cur?' cur':''}" data-i="${i}"><span class="ck">${cur?ic('check'):''}</span><span>${esc(it.t)}</span></div>`;
+  }).join('');
+  mdd.classList.remove('hidden');
+  const curEl=mdd.querySelector('.cur'); if(curEl) mdd.scrollTop=curEl.offsetTop-mdd.clientHeight/3;
+}
+$('more').onclick=e=>{ e.stopPropagation(); closeDD(); $('mdd').classList.add('hidden'); $('menu').classList.toggle('hidden'); };
 $('menu').addEventListener('click',e=>{
-  const b=e.target.closest('button'); if(!b) return;
+  const b=e.target.closest('button'); if(!b || !b.dataset.k) return;
   const d=+b.dataset.d;
   if(b.dataset.k==='fs') S.fs=Math.max(14,Math.min(34,S.fs+d));
   else S.lh=Math.max(1.3,Math.min(2.6,Math.round((S.lh+d*0.1)*10)/10));
   applySet();
 });
-$('ff').onchange=e=>{ S.ff=e.target.value; applySet(); };
-$('voice').onchange=e=>{ S.voice=e.target.value; applySet(); if(speaking){ stopTTS(); startTTS(); } };
+$('ffBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('ff'); };
+$('voiceBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('voice'); };
+$('mdd').addEventListener('click',e=>{
+  const it=e.target.closest('.it'); if(!it) return;
+  const picked=(mddKind==='ff'?FONTS:VOICES)[+it.dataset.i]; if(!picked) return;
+  if(mddKind==='ff'){ S.ff=picked.v; applySet(); }
+  else { S.voice=picked.v; applySet(); if(speaking){ stopTTS(); startTTS(); } }
+  $('mdd').classList.add('hidden');
+});
 $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 
 // Nạp danh sách giọng đọc có sẵn trên thiết bị/trình duyệt
 function loadVoices(){
-  if(!('speechSynthesis' in window) || !$('voice')) return;
+  if(!('speechSynthesis' in window)) return;
   const list=speechSynthesis.getVoices().slice().sort((a,b)=>{
     const rank=l=>/^vi/i.test(l)?0:/^zh/i.test(l)?1:2;
     return rank(a.lang)-rank(b.lang) || a.name.localeCompare(b.name);
   });
-  $('voice').innerHTML='<option value="">Mặc định</option>'+
-    list.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
-  if(S.voice) $('voice').value=S.voice;
+  VOICES=[{v:'',t:'Mặc định'},...list.map(v=>({v:v.voiceURI,t:`${v.name} (${v.lang})`}))];
+  if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
 }
 if('speechSynthesis' in window){
   loadVoices();
