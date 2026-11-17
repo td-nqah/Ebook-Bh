@@ -4,11 +4,30 @@ const SUPABASE_KEY = 'sb_publishable_tIa-8qUDYfz-YcbT53Acgg_6mjEvvmQ';
 
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
+function blobToDataUrl(blob){
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => res(null);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function dataUrlToBlob(url){
+  try{ return await (await fetch(url)).blob(); }catch(e){ return null; }
+}
+
 async function cloudSaveMeta(meta){
   if(!sb || !meta || !meta.id) return;
   try{
-    const updated_at = meta.updatedAt || Date.now();
-    await sb.from('books').upsert({ id: meta.id, data: meta, updated_at });
+    const clean = { ...meta };
+    if(clean.cover instanceof Blob){
+      clean.cover = await blobToDataUrl(clean.cover);
+    }else if(clean.cover && typeof clean.cover !== 'string'){
+      clean.cover = null;
+    }
+    const updated_at = clean.updatedAt || Date.now();
+    await sb.from('books').upsert({ id: clean.id, data: clean, updated_at });
   }catch(e){
     console.warn('Supabase save meta error:', e);
   }
@@ -66,6 +85,11 @@ async function syncWithCloud(){
       const cb = cloudBooks[id];
       const lb = localMap[id];
       if(!lb || (cb.updatedAt || 0) > (lb.updatedAt || 0)){
+        if(typeof cb.cover === 'string' && cb.cover.startsWith('data:')){
+          cb.cover = await dataUrlToBlob(cb.cover);
+        }else if(!(cb.cover instanceof Blob)){
+          cb.cover = null;
+        }
         await idb('books','readwrite',s=>s.put(cb));
         const hasFile = await dbGetFile(id);
         if(!hasFile){
