@@ -41,7 +41,7 @@ async function openBook(id, speak){
       if(meta.chapter >= meta.total) meta.chapter=Math.max(0, meta.total-1);
       dirty=true;
     }
-    if(dirty) dbPutMeta(meta).catch(()=>{});
+    if(dirty) await dbPutMeta(meta).catch(()=>{});
     R={meta,zip,chapters:info.chapters,idx:Math.min(meta.chapter||0,info.chapters.length-1)};
   }catch(e){ busy(false); return toast('Không mở được sách: '+e.message,4000); }
   busy(false);

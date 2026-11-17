@@ -41,8 +41,15 @@ function blobToDataUrl(blob){
   });
 }
 
-async function dataUrlToBlob(url){
-  try{ return await (await fetch(url)).blob(); }catch(e){ return null; }
+function dataUrlToBlob(url){
+  try{
+    const [hdr, b64] = url.split(',');
+    const mime = (hdr.match(/:(.*?);/) || [])[1] || 'image/jpeg';
+    const bin = atob(b64);
+    const u8 = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return Promise.resolve(new Blob([u8], { type: mime }));
+  }catch(e){ return Promise.resolve(null); }
 }
 
 async function cloudSaveMeta(meta){
@@ -141,6 +148,7 @@ async function syncWithCloud(){
         }else if(!(cb.cover instanceof Blob)){
           cb.cover = null;
         }
+        if(!cb.cover && lb?.cover) cb.cover = lb.cover;
         await idbPutMetaLocal(cb);
       }
       if(!(await dbGetFile(id))) missingFileIds.push(id);

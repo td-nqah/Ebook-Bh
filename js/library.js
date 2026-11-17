@@ -2,7 +2,29 @@
 let books=[], tab='shelf', selectMode=false;
 const selectedIds = new Set();
 const coverUrls = {};
-async function refresh(){ books = (await dbAll()).sort((a,b)=>(b.opened||b.added)-(a.opened||a.added)); renderLib(); }
+const coverRefs = {};
+const coverFixing = new Set();
+async function backfillMissingCovers(){
+  for(const b of books){
+    if(b.cover || coverFixing.has(b.id)) continue;
+    coverFixing.add(b.id);
+    try{
+      const blob = await dbGetFile(b.id);
+      if(!blob) continue;
+      await loadJSZip();
+      const info = await parseEpub(await JSZip.loadAsync(blob));
+      let dirty = false;
+      if(info.cover){ b.cover = info.cover; dirty = true; }
+      if(info.chapters.length && b.total !== info.chapters.length){
+        b.total = info.chapters.length;
+        if((b.chapter||0) >= b.total) b.chapter = Math.max(0, b.total-1);
+        dirty = true;
+      }
+      if(dirty){ await dbPutMeta(b); renderLib(); }
+    }catch(e){}
+  }
+}
+async function refresh(){ books = (await dbAll()).sort((a,b)=>(b.opened||b.added)-(a.opened||a.added)); renderLib(); backfillMissingCovers(); }
 
 function exitSelectMode(){
   selectMode=false; selectedIds.clear();
@@ -40,7 +62,10 @@ function renderLib(){
   }
   updateSelBar(arr);
   list.innerHTML = arr.map(b=>{
-    if(!coverUrls[b.id]){
+    if(coverRefs[b.id] !== b.cover){
+      if(coverUrls[b.id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[b.id]);
+      delete coverUrls[b.id];
+      coverRefs[b.id] = b.cover;
       if(b.cover instanceof Blob) coverUrls[b.id]=URL.createObjectURL(b.cover);
       else if(typeof b.cover==='string' && b.cover.startsWith('data:')) coverUrls[b.id]=b.cover;
     }
