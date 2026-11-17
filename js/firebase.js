@@ -1,4 +1,4 @@
-/* ============ Firebase Auth + Firestore + Storage Sync ============ */
+/* ============ Firebase Auth + Shared Firestore & Storage Sync ============ */
 const firebaseConfig = {
   apiKey: "AIzaSyC3EInQpNcpubr-TrR6IveX1lJN-Lk7rYg",
   authDomain: "ebookbyheu.firebaseapp.com",
@@ -16,8 +16,8 @@ const fbStorage = firebase.storage ? firebase.storage() : null;
 
 let currentUser = null;
 
-function userBooksRef(uid){
-  return fbDb.collection('users').doc(uid).collection('books');
+function sharedBooksRef(){
+  return fbDb.collection('books');
 }
 
 async function fbSignIn(){
@@ -35,20 +35,20 @@ async function fbSignOut(){
 }
 
 async function cloudSaveMeta(meta){
-  if(!currentUser || !meta || !meta.id) return;
+  if(!meta || !meta.id) return;
   try{
-    await userBooksRef(currentUser.uid).doc(meta.id).set(meta, { merge: true });
+    await sharedBooksRef().doc(meta.id).set(meta, { merge: true });
   }catch(e){
     console.warn('Firestore save meta error:', e);
   }
 }
 
 async function cloudDeleteBook(id){
-  if(!currentUser || !id) return;
+  if(!id) return;
   try{
-    await userBooksRef(currentUser.uid).doc(id).delete();
+    await sharedBooksRef().doc(id).delete();
     if(fbStorage){
-      await fbStorage.ref(`users/${currentUser.uid}/files/${id}.epub`).delete().catch(()=>{});
+      await fbStorage.ref(`files/${id}.epub`).delete().catch(()=>{});
     }
   }catch(e){
     console.warn('Cloud delete error:', e);
@@ -56,18 +56,18 @@ async function cloudDeleteBook(id){
 }
 
 async function cloudSaveFile(id, blob){
-  if(!currentUser || !fbStorage || !id || !blob) return;
+  if(!fbStorage || !id || !blob) return;
   try{
-    await fbStorage.ref(`users/${currentUser.uid}/files/${id}.epub`).put(blob);
+    await fbStorage.ref(`files/${id}.epub`).put(blob);
   }catch(e){
     console.warn('Storage upload error:', e);
   }
 }
 
 async function cloudGetFile(id){
-  if(!currentUser || !fbStorage || !id) return null;
+  if(!fbStorage || !id) return null;
   try{
-    const url = await fbStorage.ref(`users/${currentUser.uid}/files/${id}.epub`).getDownloadURL();
+    const url = await fbStorage.ref(`files/${id}.epub`).getDownloadURL();
     const res = await fetch(url);
     if(!res.ok) return null;
     return await res.blob();
@@ -76,11 +76,10 @@ async function cloudGetFile(id){
   }
 }
 
-/* Đồng bộ 2 chiều khi đăng nhập: tải sách từ Cloud về IndexedDB nếu máy chưa có, và đẩy sách local lên Cloud */
-async function syncWithCloud(uid){
-  if(!uid) return;
+/* Đồng bộ 2 chiều với kho sách chung trên Cloud */
+async function syncWithCloud(){
   try{
-    const snap = await userBooksRef(uid).get();
+    const snap = await sharedBooksRef().get();
     const cloudBooks = {};
     snap.forEach(doc => { cloudBooks[doc.id] = doc.data(); });
 
@@ -93,11 +92,11 @@ async function syncWithCloud(uid){
       const cb = cloudBooks[id];
       const lb = localMap[id];
       if(!lb || (cb.updatedAt || 0) > (lb.updatedAt || 0)){
-        await dbPutMeta(cb);
+        await idb('books','readwrite',s=>s.put(cb));
         const hasFile = await dbGetFile(id);
         if(!hasFile){
           const blob = await cloudGetFile(id);
-          if(blob) await dbPutFile(id, blob);
+          if(blob) await idb('files','readwrite',s=>s.put(blob,id));
         }
       }
     }
@@ -113,10 +112,8 @@ async function syncWithCloud(uid){
     }
 
     if(typeof refresh === 'function') await refresh();
-    if(typeof toast === 'function') toast('Đã đồng bộ tủ sách');
   }catch(e){
     console.warn('Sync error:', e);
-    if(typeof toast === 'function') toast('Lỗi đồng bộ: ' + e.message);
   }
 }
 
@@ -130,9 +127,11 @@ fbAuth.onAuthStateChanged(user => {
       btn.classList.add('on');
     }else{
       btn.textContent = 'Đăng nhập';
-      btn.title = 'Đăng nhập Google để đồng bộ sách';
+      btn.title = 'Đăng nhập Google';
       btn.classList.remove('on');
     }
   }
-  if(user) syncWithCloud(user.uid);
 });
+
+// Tự động đồng bộ kho sách chung ngay khi mở web
+syncWithCloud();
