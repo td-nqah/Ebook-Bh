@@ -17,6 +17,7 @@ const P = {
   edit:'<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z"/>',
   lib:'<path d="m16 6 4 14M12 6v14M8 8v12M4 4v16"/>',
   file:'<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+  checkSq:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',
 };
 const ic = (n,s) => `<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${P[n]}</svg>`;
 const YT = '<svg viewBox="0 0 24 24" style="width:26px;height:20px"><rect x="1" y="4" width="22" height="16" rx="5" fill="#ff0000"/><path d="M10 9l5 3-5 3z" fill="#fff"/></svg>';

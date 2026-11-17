@@ -33,7 +33,13 @@
     <label class="field"><span data-i="search"></span><input id="q" placeholder="Tìm sách..." autocomplete="off"><button id="qPaste" aria-label="Dán"><span data-i="clip"></span></button></label>
     <button class="sq" id="addFile" aria-label="Thêm EPUB"><span data-i="filePlus"></span></button>
     <button class="sq" id="addLink" aria-label="Dán link"><span data-i="link"></span></button>
-    <button class="sq" id="addDrive" aria-label="Google Drive"><span data-i="drive"></span></button>
+    <button class="sq" id="selModeBtn" aria-label="Chọn nhiều" title="Chọn nhiều"><span data-i="checkSq"></span></button>
+  </div>
+  <div class="selbar hidden" id="selBar">
+    <button class="sbtn" id="selAll">Chọn tất cả</button>
+    <span class="scount" id="selCount">Đã chọn 0</span>
+    <button class="sbtn danger" id="selDel" disabled>Xóa</button>
+    <button class="sbtn" id="selCancel">Hủy</button>
   </div>
   <div class="list" id="list"></div>
   <input type="file" id="file" accept=".epub,application/epub+zip" multiple hidden>

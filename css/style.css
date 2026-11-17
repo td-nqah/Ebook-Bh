@@ -49,6 +49,16 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .bar>i{display:block;height:100%;width:0;background:var(--accent)}
 .prog .bar{width:120px}
 .del{color:var(--muted);padding:8px;margin-right:-6px}
+.selbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bar);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.scount{flex:1;font-size:13px;color:var(--muted);text-align:center}
+.sbtn{height:34px;padding:0 12px;border-radius:var(--r-s);background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:500;color:var(--text)}
+.sbtn:active{background:#333}
+.sbtn.danger{background:rgba(224,90,90,.16);border-color:rgba(224,90,90,.45);color:#f07878}
+.sbtn:disabled{opacity:.4;pointer-events:none}
+.chk{width:22px;height:22px;border-radius:6px;border:1.5px solid var(--muted);display:grid;place-items:center;flex:none;color:#fff}
+.chk svg{width:14px;height:14px}
+.book.selected .chk{background:var(--accent);border-color:var(--accent)}
+.book.selected{background:rgba(91,155,213,.08)}
 .empty{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--muted);text-align:center;padding:80px 32px;font-size:14px;line-height:1.6}
 .empty svg{width:40px;height:40px;stroke-width:1.25}
 

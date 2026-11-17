@@ -1,11 +1,32 @@
 /* ============ TỦ SÁCH ============ */
-let books=[], tab='shelf';
+let books=[], tab='shelf', selectMode=false;
+const selectedIds = new Set();
 const coverUrls = {};
 async function refresh(){ books = (await dbAll()).sort((a,b)=>(b.opened||b.added)-(a.opened||a.added)); renderLib(); }
+
+function exitSelectMode(){
+  selectMode=false; selectedIds.clear();
+  $('selModeBtn')?.classList.remove('on');
+  $('selBar')?.classList.add('hidden');
+}
+
+function updateSelBar(visibleArr){
+  const show = selectMode && tab==='shelf' && visibleArr.length>0;
+  $('selBar').classList.toggle('hidden', !show);
+  $('selModeBtn').classList.toggle('on', selectMode);
+  if(!show) return;
+  const n = selectedIds.size;
+  $('selCount').textContent = `Đã chọn ${n}`;
+  $('selDel').disabled = n===0;
+  $('selDel').textContent = n ? `Xóa (${n})` : 'Xóa';
+  const allSel = visibleArr.length>0 && visibleArr.every(b=>selectedIds.has(b.id));
+  $('selAll').textContent = allSel ? 'Bỏ chọn' : 'Chọn tất cả';
+}
 
 function renderLib(){
   const list=$('list');
   if(tab!=='shelf'){
+    if(selectMode) exitSelectMode();
     const n={create:['edit','Tạo EPUB'],store:['lib','Thư viện'],notes:['file','Ghi chú']}[tab];
     list.innerHTML=`<div class="empty">${ic(n[0])}<div><b style="color:var(--text)">${n[1]}</b><br>Tính năng sẽ được bổ sung sau.</div></div>`;
     return;
@@ -13,8 +34,11 @@ function renderLib(){
   const kw=$('q').value.trim().toLowerCase();
   const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
   if(!arr.length){
+    if(selectMode && !books.length) exitSelectMode();
+    updateSelBar(arr);
     list.innerHTML=`<div class="empty">${ic('book')}<div>${kw?'Không tìm thấy sách nào.':'Tủ sách trống.<br>Nhấn nút thêm file để nhập EPUB.'}</div></div>`; return;
   }
+  updateSelBar(arr);
   list.innerHTML = arr.map(b=>{
     if(!coverUrls[b.id]){
       if(b.cover instanceof Blob) coverUrls[b.id]=URL.createObjectURL(b.cover);
@@ -24,19 +48,28 @@ function renderLib(){
     const ch = b.chapter || 0;
     const cv = coverUrls[b.id] ? `<img src="${coverUrls[b.id]}" alt="">` : esc([...name][0]?.toUpperCase()||'?');
     const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
-    return `<div class="book" data-id="${b.id}">
+    const isSel = selectMode && selectedIds.has(b.id);
+    const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
+    const delBtn = selectMode ? '' : `<button class="del" data-act="del" aria-label="Xóa">${ic('x')}</button>`;
+    return `<div class="book${isSel?' selected':''}" data-id="${b.id}">
+      ${chk}
       <div class="cover">${cv}</div>
       <div class="binfo">
         <div class="bname">${esc(name)}</div>
         <div class="meta"><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
-      <button class="del" data-act="del" aria-label="Xóa">${ic('x')}</button></div>`;
+      ${delBtn}</div>`;
   }).join('');
 }
 $('list').addEventListener('click', async e=>{
   const row=e.target.closest('.book'); if(!row) return;
   const id=row.dataset.id, act=e.target.closest('[data-act]')?.dataset.act;
+  if(selectMode){
+    if(selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
+    renderLib();
+    return;
+  }
   if(act==='del'){
     const b=books.find(x=>x.id===id);
     if(confirm(`Xóa "${b?.name||'sách này'}"?`)){
@@ -47,6 +80,37 @@ $('list').addEventListener('click', async e=>{
     }
   } else openBook(id, act==='tts');
 });
+$('selModeBtn').onclick = () => {
+  if(tab!=='shelf') return;
+  if(!books.length) return toast('Tủ sách trống');
+  if(selectMode) exitSelectMode();
+  else { selectMode=true; selectedIds.clear(); }
+  renderLib();
+};
+$('selCancel').onclick = () => { exitSelectMode(); renderLib(); };
+$('selAll').onclick = () => {
+  const kw=$('q').value.trim().toLowerCase();
+  const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
+  const allSel = arr.length>0 && arr.every(b=>selectedIds.has(b.id));
+  if(allSel) arr.forEach(b=>selectedIds.delete(b.id));
+  else arr.forEach(b=>selectedIds.add(b.id));
+  renderLib();
+};
+$('selDel').onclick = async () => {
+  const ids = [...selectedIds];
+  if(!ids.length) return;
+  if(!confirm(`Xóa ${ids.length} sách đã chọn?`)) return;
+  busy(true, `Đang xóa ${ids.length} sách...`);
+  for(const id of ids){
+    await dbDel(id);
+    if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
+    delete coverUrls[id];
+  }
+  busy(false);
+  exitSelectMode();
+  await refresh();
+  toast(`Đã xóa ${ids.length} sách`);
+};
 $('q').addEventListener('input', renderLib);
 $('qPaste').onclick = async()=>{ try{ $('q').value=await navigator.clipboard.readText(); renderLib(); }catch(e){ toast('Không đọc được clipboard'); } };
 document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
@@ -95,10 +159,4 @@ async function addUrl(url,label){
   busy(false); refresh();
 }
 $('addLink').onclick=()=>{ const u=prompt('Dán link file .epub'); if(u) addUrl(u.trim(),'book.epub'); };
-$('addDrive').onclick=()=>{
-  const u=prompt('Dán link chia sẻ Google Drive'); if(!u) return;
-  const m=u.match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/);
-  if(!m) return toast('Link Drive không hợp lệ');
-  addUrl('https://drive.google.com/uc?export=download&id='+(m[1]||m[2]),'drive.epub');
-};
 
