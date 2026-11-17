@@ -46,7 +46,11 @@ async function exportAll() {
     await loadJSZip();
     const z = new JSZip();
     z.file('meta.json', JSON.stringify({ app: 'EBH', v: 1, books: books.map(progOf) }));
-    for (let i = 0; i < books.length; i++) z.file(`books/${i}.epub`, await dbGetFile(books[i].id));
+    for (let i = 0; i < books.length; i++) {
+      let b = await dbGetFile(books[i].id);
+      if (!b && typeof cloudGetFile === 'function') b = await cloudGetFile(books[i].id);
+      if (b) z.file(`books/${i}.epub`, b);
+    }
     const blob = await z.generateAsync({ type: 'blob', compression: 'STORE' });
     busy(false);
     await outFile(blob, `EBH-backup-${stamp()}.zip`);

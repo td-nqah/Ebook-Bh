@@ -4,6 +4,34 @@ const SUPABASE_KEY = 'sb_publishable_tIa-8qUDYfz-YcbT53Acgg_6mjEvvmQ';
 
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
+function compressCover(blob){
+  return new Promise(res => {
+    if(!(blob instanceof Blob)) return res(null);
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try{
+        const maxW = 240;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', 0.78));
+      }catch(e){
+        URL.revokeObjectURL(url);
+        blobToDataUrl(blob).then(res);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      blobToDataUrl(blob).then(res);
+    };
+    img.src = url;
+  });
+}
+
 function blobToDataUrl(blob){
   return new Promise(res => {
     const r = new FileReader();
@@ -22,12 +50,14 @@ async function cloudSaveMeta(meta){
   try{
     const clean = { ...meta };
     if(clean.cover instanceof Blob){
-      clean.cover = await blobToDataUrl(clean.cover);
+      clean.cover = await compressCover(clean.cover);
     }else if(clean.cover && typeof clean.cover !== 'string'){
       clean.cover = null;
     }
     const updated_at = clean.updatedAt || Date.now();
-    await sb.from('books').upsert({ id: clean.id, data: clean, updated_at });
+    clean.updatedAt = updated_at;
+    const { error } = await sb.from('books').upsert({ id: clean.id, data: clean, updated_at });
+    if(error) console.warn('Supabase save meta error:', error);
   }catch(e){
     console.warn('Supabase save meta error:', e);
   }
@@ -46,10 +76,11 @@ async function cloudDeleteBook(id){
 async function cloudSaveFile(id, blob){
   if(!sb || !id || !blob) return;
   try{
-    await sb.storage.from('epubs').upload(`${id}.epub`, blob, {
+    const { error } = await sb.storage.from('epubs').upload(`${id}.epub`, blob, {
       upsert: true,
       contentType: 'application/epub+zip'
     });
+    if(error) console.warn('Supabase upload error:', error);
   }catch(e){
     console.warn('Supabase upload error:', e);
   }
@@ -66,21 +97,29 @@ async function cloudGetFile(id){
   }
 }
 
-/* Đồng bộ 2 chiều với kho sách chung trên Supabase */
+let syncing = false;
+let lastSyncAt = 0;
+
+/* Đồng bộ 2 chiều với kho sách chung trên Supabase (hiển thị ngay, tải file nền) */
 async function syncWithCloud(){
-  if(!sb) return;
+  if(!sb || syncing) return;
+  syncing = true;
   try{
     const { data: rows, error } = await sb.from('books').select('*');
     if(error) throw error;
 
     const cloudBooks = {};
-    for(const r of (rows || [])) cloudBooks[r.id] = r.data;
+    for(const r of (rows || [])){
+      if(r?.data) cloudBooks[r.id] = { ...r.data, updatedAt: r.data.updatedAt || r.updated_at || 0 };
+    }
 
     const localBooks = await dbAll();
     const localMap = {};
     for(const b of localBooks) localMap[b.id] = b;
 
-    // 1. Tải sách từ Cloud về nếu local chưa có hoặc Cloud mới hơn
+    const missingFileIds = [];
+
+    // 1. Tải metadata từ Cloud về nếu local chưa có hoặc Cloud mới hơn
     for(const id of Object.keys(cloudBooks)){
       const cb = cloudBooks[id];
       const lb = localMap[id];
@@ -90,29 +129,41 @@ async function syncWithCloud(){
         }else if(!(cb.cover instanceof Blob)){
           cb.cover = null;
         }
-        await idb('books','readwrite',s=>s.put(cb));
-        const hasFile = await dbGetFile(id);
-        if(!hasFile){
-          const blob = await cloudGetFile(id);
-          if(blob) await idb('files','readwrite',s=>s.put(blob,id));
-        }
+        await idbPutMetaLocal(cb);
       }
+      if(!(await dbGetFile(id))) missingFileIds.push(id);
     }
+
+    // Hiển thị tủ sách ngay lập tức sau khi đồng bộ metadata
+    if(typeof refresh === 'function') await refresh();
 
     // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc local mới hơn
     for(const lb of localBooks){
       const cb = cloudBooks[lb.id];
       if(!cb || (lb.updatedAt || 0) > (cb.updatedAt || 0)){
-        await cloudSaveMeta(lb);
         const blob = await dbGetFile(lb.id);
         if(blob) await cloudSaveFile(lb.id, blob);
+        await cloudSaveMeta(lb);
       }
     }
 
-    if(typeof refresh === 'function') await refresh();
+    // 3. Tải ngầm file .epub còn thiếu để đọc offline (không chặn giao diện)
+    for(const id of missingFileIds){
+      if(await dbGetFile(id)) continue;
+      const blob = await cloudGetFile(id);
+      if(blob) await idbPutFileLocal(id, blob);
+    }
+
+    lastSyncAt = Date.now();
   }catch(e){
     console.warn('Supabase sync error:', e);
+  }finally{
+    syncing = false;
   }
 }
 
 syncWithCloud();
+addEventListener('online', () => syncWithCloud());
+document.addEventListener('visibilitychange', () => {
+  if(!document.hidden && Date.now() - lastSyncAt > 30000) syncWithCloud();
+});

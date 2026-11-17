@@ -14,10 +14,17 @@ applySet();
 
 async function openBook(id, speak){
   const meta=books.find(b=>b.id===id);
+  if(!meta) return toast('Không tìm thấy thông tin sách');
   busy(true,'Đang mở sách...');
   try{
     await loadJSZip();
-    const blob=await dbGetFile(id); if(!blob) throw new Error('Mất dữ liệu sách');
+    let blob=await dbGetFile(id);
+    if(!blob && typeof cloudGetFile === 'function'){
+      busy(true,'Đang tải sách từ Cloud...');
+      blob=await cloudGetFile(id);
+      if(blob) await idbPutFileLocal(id,blob);
+    }
+    if(!blob) throw new Error('Mất dữ liệu sách');
     const zip=await JSZip.loadAsync(blob), info=await parseEpub(zip);
     R={meta,zip,chapters:info.chapters,idx:Math.min(meta.chapter||0,info.chapters.length-1)};
   }catch(e){ busy(false); return toast('Không mở được sách: '+e.message,4000); }

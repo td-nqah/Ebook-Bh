@@ -12,14 +12,16 @@ async function idb(store, mode, fn){
   });
 }
 const dbAll = () => idb('books','readonly',s=>s.getAll());
+const idbPutMetaLocal = m => idb('books','readwrite',s=>s.put(m));
+const idbPutFileLocal = (id,b) => idb('files','readwrite',s=>s.put(b,id));
 const dbPutMeta = m => {
   if(m) m.updatedAt = Date.now();
-  const p = idb('books','readwrite',s=>s.put(m));
+  const p = idbPutMetaLocal(m);
   if(typeof cloudSaveMeta === 'function') p.then(()=>cloudSaveMeta(m)).catch(()=>{});
   return p;
 };
 const dbPutFile = (id,b) => {
-  const p = idb('files','readwrite',s=>s.put(b,id));
+  const p = idbPutFileLocal(id,b);
   if(typeof cloudSaveFile === 'function') p.then(()=>cloudSaveFile(id,b)).catch(()=>{});
   return p;
 };

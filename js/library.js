@@ -11,20 +11,25 @@ function renderLib(){
     return;
   }
   const kw=$('q').value.trim().toLowerCase();
-  const arr=books.filter(b=>b.name.toLowerCase().includes(kw));
+  const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
   if(!arr.length){
     list.innerHTML=`<div class="empty">${ic('book')}<div>${kw?'Không tìm thấy sách nào.':'Tủ sách trống.<br>Nhấn nút thêm file để nhập EPUB.'}</div></div>`; return;
   }
   list.innerHTML = arr.map(b=>{
-    if(b.cover && !coverUrls[b.id]) coverUrls[b.id]=URL.createObjectURL(b.cover);
-    const cv = coverUrls[b.id] ? `<img src="${coverUrls[b.id]}" alt="">` : esc([...b.name][0]?.toUpperCase()||'?');
-    const pct = b.total ? Math.round((b.chapter+1)/b.total*100) : 0;
+    if(!coverUrls[b.id]){
+      if(b.cover instanceof Blob) coverUrls[b.id]=URL.createObjectURL(b.cover);
+      else if(typeof b.cover==='string' && b.cover.startsWith('data:')) coverUrls[b.id]=b.cover;
+    }
+    const name = b.name || 'Không tên';
+    const ch = b.chapter || 0;
+    const cv = coverUrls[b.id] ? `<img src="${coverUrls[b.id]}" alt="">` : esc([...name][0]?.toUpperCase()||'?');
+    const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
     return `<div class="book" data-id="${b.id}">
       <div class="cover">${cv}</div>
       <div class="binfo">
-        <div class="bname">${esc(b.name)}</div>
-        <div class="meta"><span>${ago(b.added)} · ${fmtSize(b.size)}</span></div>
-        <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${b.chapter+1} / ${b.total}</span></div>
+        <div class="bname">${esc(name)}</div>
+        <div class="meta"><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
+        <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
       <button class="del" data-act="del" aria-label="Xóa">${ic('x')}</button></div>`;
   }).join('');
@@ -34,7 +39,12 @@ $('list').addEventListener('click', async e=>{
   const id=row.dataset.id, act=e.target.closest('[data-act]')?.dataset.act;
   if(act==='del'){
     const b=books.find(x=>x.id===id);
-    if(confirm(`Xóa "${b.name}"?`)){ await dbDel(id); delete coverUrls[id]; refresh(); }
+    if(confirm(`Xóa "${b?.name||'sách này'}"?`)){
+      await dbDel(id);
+      if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
+      delete coverUrls[id];
+      refresh();
+    }
   } else openBook(id, act==='tts');
 });
 $('q').addEventListener('input', renderLib);
@@ -49,11 +59,24 @@ async function addBlob(blob, fname, prog={}){
   let zip, info;
   try{ zip = await JSZip.loadAsync(blob); info = await parseEpub(zip); }
   catch(e){ throw new Error(`"${fname}" không phải EPUB hợp lệ (${e.message})`); }
-  const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random());
   const name = info.title || fname.replace(/\.epub$/i,'');
-  await dbPutFile(id, blob);
-  const total=info.chapters.length;
-  await dbPutMeta({id,name,size:blob.size,added:prog.added||Date.now(),opened:prog.opened,cover:info.cover,total,chapter:Math.min(prog.chapter||0,total-1),scroll:prog.scroll||0});
+  const existing = (await dbAll()).find(b => b.name === name && b.size === blob.size);
+  const id = existing ? existing.id : (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random()));
+  const total = info.chapters.length;
+  const meta = {
+    id, name, size: blob.size,
+    added: prog.added || existing?.added || Date.now(),
+    opened: prog.opened ?? existing?.opened,
+    cover: info.cover,
+    total,
+    chapter: Math.min(prog.chapter ?? existing?.chapter ?? 0, total-1),
+    scroll: prog.scroll ?? existing?.scroll ?? 0,
+    updatedAt: Date.now()
+  };
+  await idbPutFileLocal(id, blob);
+  await idbPutMetaLocal(meta);
+  if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
+  if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);
   return id;
 }
 async function addFiles(files){
