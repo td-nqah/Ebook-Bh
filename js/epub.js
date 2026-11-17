@@ -12,10 +12,23 @@ async function idb(store, mode, fn){
   });
 }
 const dbAll = () => idb('books','readonly',s=>s.getAll());
-const dbPutMeta = m => idb('books','readwrite',s=>s.put(m));
-const dbPutFile = (id,b) => idb('files','readwrite',s=>s.put(b,id));
+const dbPutMeta = m => {
+  if(m && !m.updatedAt) m.updatedAt = Date.now();
+  const p = idb('books','readwrite',s=>s.put(m));
+  if(typeof cloudSaveMeta === 'function') p.then(()=>cloudSaveMeta(m)).catch(()=>{});
+  return p;
+};
+const dbPutFile = (id,b) => {
+  const p = idb('files','readwrite',s=>s.put(b,id));
+  if(typeof cloudSaveFile === 'function') p.then(()=>cloudSaveFile(id,b)).catch(()=>{});
+  return p;
+};
 const dbGetFile = id => idb('files','readonly',s=>s.get(id));
-const dbDel = async id => { await idb('books','readwrite',s=>s.delete(id)); await idb('files','readwrite',s=>s.delete(id)); };
+const dbDel = async id => {
+  await idb('books','readwrite',s=>s.delete(id));
+  await idb('files','readwrite',s=>s.delete(id));
+  if(typeof cloudDeleteBook === 'function') cloudDeleteBook(id).catch(()=>{});
+};
 
 /* ============ JSZip: tải CDN, cache vào localStorage để chạy offline ============ */
 const JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
