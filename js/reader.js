@@ -26,6 +26,14 @@ async function openBook(id, speak){
     }
     if(!blob) throw new Error('Mất dữ liệu sách');
     const zip=await JSZip.loadAsync(blob), info=await parseEpub(zip);
+    let dirty=false;
+    if(!meta.cover && info.cover){ meta.cover=info.cover; dirty=true; }
+    if(meta.total !== info.chapters.length){
+      meta.total=info.chapters.length;
+      if(meta.chapter >= meta.total) meta.chapter=Math.max(0, meta.total-1);
+      dirty=true;
+    }
+    if(dirty) dbPutMeta(meta).catch(()=>{});
     R={meta,zip,chapters:info.chapters,idx:Math.min(meta.chapter||0,info.chapters.length-1)};
   }catch(e){ busy(false); return toast('Không mở được sách: '+e.message,4000); }
   busy(false);

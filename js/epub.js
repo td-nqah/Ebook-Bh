@@ -108,14 +108,65 @@ async function parseEpub(zip){
       });
     }
   }catch(e){ console.warn('TOC lỗi, dùng tên mặc định',e); }
-  const chapters = spine.map((m,i)=>({href:m.href, title:titles[m.href]||('Chương '+(i+1))}));
+  // Kiểm tra trang đầu tiên có phải trang bìa cover không (để không tính thành 1 chương)
+  const guideCoverHref = (() => {
+    const ref = tags(opf, 'reference').find(r => (r.getAttribute('type')||'').toLowerCase() === 'cover');
+    return ref?.getAttribute('href') ? resolve(opfPath, ref.getAttribute('href')) : '';
+  })();
+  async function extractFirstImg(htmlHref){
+    const f = zget(zip, htmlHref);
+    if(!f) return null;
+    try{
+      const d = new DOMParser().parseFromString(await f.async('string'), 'text/html');
+      const img = d.querySelector('img, image');
+      const src = img?.getAttribute('src') || img?.getAttribute('xlink:href') || img?.getAttribute('href');
+      if(!src) return null;
+      const imgFile = zget(zip, resolve(htmlHref, src));
+      return imgFile ? await imgFile.async('blob') : null;
+    }catch(e){ return null; }
+  }
 
-  // tiêu đề + ảnh bìa
+  let firstIsCover = false;
+  if(spine.length > 1){
+    const first = spine[0];
+    const firstTitle = (titles[first.href] || '').trim().toLowerCase();
+    const isCoverHref = /(^|\/)(cover|coverpage|titlepage|bia)\.(x?html?|xml)$/i.test(first.href);
+    const isCoverTitle = /^(cover|bìa|trang bìa|ảnh bìa|title page)$/i.test(firstTitle);
+    if(first.href === guideCoverHref || isCoverHref || isCoverTitle){
+      firstIsCover = true;
+    } else {
+      const f = zget(zip, first.href);
+      if(f){
+        try{
+          const d = new DOMParser().parseFromString(await f.async('string'), 'text/html');
+          const hasImg = !!d.querySelector('img, image');
+          const txt = (d.body?.textContent || '').replace(/\s+/g, ' ').trim();
+          if(hasImg && txt.length <= 40) firstIsCover = true;
+        }catch(e){}
+      }
+    }
+  }
+  const readingSpine = firstIsCover ? spine.slice(1) : spine;
+  const chapterList = readingSpine.map((m,i)=>({href:m.href, title:titles[m.href]||('Chương '+(i+1))}));
+
+  // tiêu đề + ảnh bìa (hỗ trợ cả meta cover, cover-image, guide, trang bìa đầu tiên và tên file chứa cover)
   const title = tags(opf,'title')[0]?.textContent.trim() || '';
   let cover=null;
   const cm = tags(opf,'meta').find(m=>m.getAttribute('name')==='cover');
-  const cItem = (cm && man[cm.getAttribute('content')]) || Object.values(man).find(m=>/cover-image/.test(m.props));
-  if(cItem && /image/.test(cItem.type)){ try{ cover = await zget(zip,cItem.href).async('blob'); }catch(e){} }
-  return {chapters,title,cover};
+  const cmVal = cm?.getAttribute('content') || '';
+  const cItem = (cmVal && (man[cmVal] || Object.values(man).find(m => m.href.endsWith('/'+cmVal) || m.href === cmVal)))
+    || Object.values(man).find(m=>/\bcover-image\b/.test(m.props));
+  if(cItem && /image/.test(cItem.type)){
+    try{ cover = await zget(zip,cItem.href).async('blob'); }catch(e){}
+  } else if(cItem && /html|xml/.test(cItem.type)){
+    cover = await extractFirstImg(cItem.href);
+  }
+  if(!cover && guideCoverHref) cover = await extractFirstImg(guideCoverHref);
+  if(!cover && firstIsCover) cover = await extractFirstImg(spine[0].href);
+  if(!cover){
+    const fallbackImg = Object.values(man).find(m => /image/.test(m.type) && /cover/i.test(m.href));
+    if(fallbackImg){ try{ cover = await zget(zip, fallbackImg.href).async('blob'); }catch(e){} }
+  }
+  return {chapters:chapterList,title,cover};
 }
 
