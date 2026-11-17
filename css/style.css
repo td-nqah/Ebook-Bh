@@ -96,7 +96,7 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .menu .step{display:flex;align-items:center;gap:4px}
 .menu .step button{width:34px;height:30px;border-radius:var(--r-s);background:#333;font-weight:700}
 .menu .step span{min-width:38px;text-align:center;color:var(--muted);font-size:13px}
-.menu select{background:#333;border:0;border-radius:var(--r-s);padding:6px 8px;font-size:13px}
+.menu select{background:#333;border:0;border-radius:var(--r-s);padding:6px 8px;font-size:13px;max-width:140px;text-overflow:ellipsis}
 .toast{position:fixed;left:50%;bottom:calc(30px + var(--sab));transform:translateX(-50%);background:#333;border:1px solid var(--line);padding:10px 16px;border-radius:var(--r);font-size:13.5px;z-index:99;max-width:86vw;text-align:center}
 .spin{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:98;font-size:14px;color:var(--text)}
 .pop{position:fixed;right:12px;top:calc(var(--sat) + 58px);width:240px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;z-index:40;box-shadow:0 12px 40px rgba(0,0,0,.5)}

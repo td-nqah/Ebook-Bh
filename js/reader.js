@@ -140,7 +140,24 @@ $('menu').addEventListener('click',e=>{
   applySet();
 });
 $('ff').onchange=e=>{ S.ff=e.target.value; applySet(); };
+$('voice').onchange=e=>{ S.voice=e.target.value; applySet(); if(speaking){ stopTTS(); startTTS(); } };
 $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
+
+// Nạp danh sách giọng đọc có sẵn trên thiết bị/trình duyệt
+function loadVoices(){
+  if(!('speechSynthesis' in window) || !$('voice')) return;
+  const list=speechSynthesis.getVoices().slice().sort((a,b)=>{
+    const rank=l=>/^vi/i.test(l)?0:/^zh/i.test(l)?1:2;
+    return rank(a.lang)-rank(b.lang) || a.name.localeCompare(b.name);
+  });
+  $('voice').innerHTML='<option value="">Mặc định</option>'+
+    list.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+  if(S.voice) $('voice').value=S.voice;
+}
+if('speechSynthesis' in window){
+  loadVoices();
+  speechSynthesis.onvoiceschanged=loadVoices;
+}
 
 // Đọc to bằng speechSynthesis (cắt câu, tự sang chương kế)
 let speaking=false;
@@ -154,6 +171,7 @@ function startTTS(){
   if(cur) parts.push(cur);
   speechSynthesis.cancel(); speaking=true; $('tts').classList.add('on');
   const lang=/[\u4e00-\u9fff]/.test(text)?'zh-CN':'vi-VN';
+  const pickedVoice=S.voice && speechSynthesis.getVoices().find(v=>v.voiceURI===S.voice||v.name===S.voice);
   let k=0;
   const next=()=>{
     if(!speaking) return;
@@ -161,7 +179,9 @@ function startTTS(){
       if(R.idx<R.chapters.length-1){ showChapter(R.idx+1).then(()=>{ $('scroller').scrollTop=0; startTTS(); }); } else stopTTS();
       return;
     }
-    const u=new SpeechSynthesisUtterance(parts[k++]); u.lang=lang; u.onend=next; u.onerror=()=>{ if(speaking) next(); };
+    const u=new SpeechSynthesisUtterance(parts[k++]);
+    if(pickedVoice){ u.voice=pickedVoice; u.lang=pickedVoice.lang; } else u.lang=lang;
+    u.onend=next; u.onerror=()=>{ if(speaking) next(); };
     speechSynthesis.speak(u);
   };
   next();
