@@ -67,11 +67,10 @@ async function showChapter(i, scroll=0){
   }catch(e){
     box.innerHTML=`<p style="color:#e07a7a">Không đọc được chương này: ${esc(e.message)}</p>`;
   }
-  requestAnimationFrame(()=>{ sc.scrollTop=scroll; updProgress(); });
+  requestAnimationFrame(()=>{ sc.scrollTop=scroll; updProgress(); saveProgress(true); });
   $('selText').textContent=`${i+1}. ${ch.title}`;
   $('prev').disabled=i===0; $('next').disabled=i===R.chapters.length-1;
   $('pch').textContent=`Chương ${fmtNum(i+1)} / ${fmtNum(R.chapters.length)}`;
-  saveProgress(true);
 }
 
 function updProgress(){

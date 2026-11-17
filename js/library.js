@@ -117,6 +117,20 @@ document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
   tab=t.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t)); renderLib();
 });
 
+// Tạo UUID cố định theo tên + dung lượng để tránh trùng lặp giữa các thiết bị
+async function deterministicBookId(name, size){
+  const raw = `${name}|${size}`;
+  if(crypto.subtle){
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+    const b = new Uint8Array(buf);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b.slice(0,16)].map(x=>x.toString(16).padStart(2,'0')).join('');
+    return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20,32)}`;
+  }
+  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random());
+}
+
 // Thêm sách
 async function addBlob(blob, fname, prog={}){
   await loadJSZip();
@@ -125,7 +139,7 @@ async function addBlob(blob, fname, prog={}){
   catch(e){ throw new Error(`"${fname}" không phải EPUB hợp lệ (${e.message})`); }
   const name = info.title || fname.replace(/\.epub$/i,'');
   const existing = (await dbAll()).find(b => b.name === name && b.size === blob.size);
-  const id = existing ? existing.id : (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random()));
+  const id = existing ? existing.id : await deterministicBookId(name, blob.size);
   const total = info.chapters.length;
   const meta = {
     id, name, size: blob.size,

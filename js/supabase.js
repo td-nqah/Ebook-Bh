@@ -66,8 +66,14 @@ async function cloudSaveMeta(meta){
 async function cloudDeleteBook(id){
   if(!sb || !id) return;
   try{
-    await sb.from('books').delete().eq('id', id);
+    const deletedAt = Date.now();
     await sb.storage.from('epubs').remove([`${id}.epub`]);
+    const { error } = await sb.from('books').upsert({
+      id,
+      data: { id, deleted: true, updatedAt: deletedAt },
+      updated_at: deletedAt
+    });
+    if(error) console.warn('Supabase delete tombstone error:', error);
   }catch(e){
     console.warn('Supabase delete error:', e);
   }
@@ -119,10 +125,16 @@ async function syncWithCloud(){
 
     const missingFileIds = [];
 
-    // 1. Tải metadata từ Cloud về nếu local chưa có hoặc Cloud mới hơn
+    // 1. Tải metadata từ Cloud về nếu local chưa có hoặc Cloud mới hơn (kể cả lệnh xóa)
     for(const id of Object.keys(cloudBooks)){
       const cb = cloudBooks[id];
       const lb = localMap[id];
+      if(cb.deleted){
+        if(lb && (cb.updatedAt || 0) >= (lb.updatedAt || 0)){
+          await idbDelLocal(id);
+        }
+        continue;
+      }
       if(!lb || (cb.updatedAt || 0) > (lb.updatedAt || 0)){
         if(typeof cb.cover === 'string' && cb.cover.startsWith('data:')){
           cb.cover = await dataUrlToBlob(cb.cover);
@@ -140,6 +152,7 @@ async function syncWithCloud(){
     // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc local mới hơn
     for(const lb of localBooks){
       const cb = cloudBooks[lb.id];
+      if(cb?.deleted && (cb.updatedAt || 0) >= (lb.updatedAt || 0)) continue;
       if(!cb || (lb.updatedAt || 0) > (cb.updatedAt || 0)){
         const blob = await dbGetFile(lb.id);
         if(blob) await cloudSaveFile(lb.id, blob);
@@ -164,6 +177,12 @@ async function syncWithCloud(){
 
 syncWithCloud();
 addEventListener('online', () => syncWithCloud());
-document.addEventListener('visibilitychange', () => {
-  if(!document.hidden && Date.now() - lastSyncAt > 30000) syncWithCloud();
+addEventListener('focus', () => {
+  if(Date.now() - lastSyncAt > 3000) syncWithCloud();
 });
+document.addEventListener('visibilitychange', () => {
+  if(!document.hidden && Date.now() - lastSyncAt > 3000) syncWithCloud();
+});
+setInterval(() => {
+  if(!document.hidden) syncWithCloud();
+}, 15000);

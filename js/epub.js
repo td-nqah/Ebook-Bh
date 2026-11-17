@@ -26,10 +26,13 @@ const dbPutFile = (id,b) => {
   return p;
 };
 const dbGetFile = id => idb('files','readonly',s=>s.get(id));
-const dbDel = async id => {
+const idbDelLocal = async id => {
   await idb('books','readwrite',s=>s.delete(id));
   await idb('files','readwrite',s=>s.delete(id));
-  if(typeof cloudDeleteBook === 'function') cloudDeleteBook(id).catch(()=>{});
+};
+const dbDel = async id => {
+  await idbDelLocal(id);
+  if(typeof cloudDeleteBook === 'function') await cloudDeleteBook(id);
 };
 
 /* ============ JSZip: tải CDN, cache vào localStorage để chạy offline ============ */
