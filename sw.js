@@ -1,5 +1,5 @@
 /* Service worker: cache app shell để chạy offline. Đổi VERSION khi cần ép cập nhật. */
-const VERSION = 'ebh-v18';
+const VERSION = 'ebh-v19';
 const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css',
   'js/utils.js', 'js/epub.js', 'js/library.js', 'js/reader.js', 'js/backup.js', 'js/supabase.js',
   'icons/logo.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
