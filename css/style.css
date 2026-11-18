@@ -25,9 +25,7 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;str
 /* ===== MÀN HÌNH 1: TỦ SÁCH ===== */
 .top{background:var(--bar);padding-top:var(--sat);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px}
-.brand h1{margin:0;font-family:"Inter",sans-serif;font-size:28px;line-height:1;font-weight:700;display:flex;align-items:center;gap:10px}
-.brand h1 svg{color:var(--accent)}
-.brand h1 .logo-icon{width:30px;height:30px;object-fit:contain;vertical-align:middle;display:inline-block;filter:brightness(1.4) drop-shadow(0 0 .5px currentColor) drop-shadow(0 0 .5px currentColor)}
+.brand h1{margin:0;font-family:"Intro","Intro Demo",sans-serif;font-size:26px;line-height:1;font-weight:700;letter-spacing:0.5px}
 .tabs{display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line);padding:0 8px 0 12px}
 .tabs::-webkit-scrollbar{display:none}
 .tab{display:flex;align-items:center;gap:6px;padding:14px 12px;font-size:14px;font-weight:500;color:var(--muted);white-space:nowrap}
@@ -41,9 +39,6 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .binfo{flex:1;min-width:0}
 .bname{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}
-.badge{background:rgba(91,155,213,.18);color:var(--accent);border-radius:var(--r-s);padding:2px 8px;font-weight:600;font-size:12px}
-.pill{display:inline-flex;align-items:center;justify-content:center;width:34px;height:22px;border-radius:999px;background:#151515;border:1px solid var(--line);color:var(--muted)}
-.pill svg{width:13px;height:13px}
 .prog{display:flex;align-items:center;gap:14px;margin-top:8px;font-size:11.5px;color:var(--muted)}
 .bar{height:3px;border-radius:2px;background:#333;overflow:hidden}
 .bar>i{display:block;height:100%;width:0;background:var(--accent)}

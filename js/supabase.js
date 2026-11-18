@@ -136,9 +136,12 @@ async function syncWithCloud(){
     for(const id of Object.keys(cloudBooks)){
       const cb = cloudBooks[id];
       const lb = localMap[id];
+      const hasLocalFile = !!(await dbGetFile(id));
       if(cb.deleted){
-        if(lb && (cb.updatedAt || 0) >= (lb.updatedAt || 0)){
+        const reAdded = lb && hasLocalFile && (lb.added || 0) > (cb.updatedAt || 0);
+        if(lb && (!reAdded || (cb.updatedAt || 0) >= (lb.updatedAt || 0))){
           await idbDelLocal(id);
+          delete localMap[id];
         }
         continue;
       }
@@ -151,7 +154,7 @@ async function syncWithCloud(){
         if(!cb.cover && lb?.cover) cb.cover = lb.cover;
         await idbPutMetaLocal(cb);
       }
-      if(!(await dbGetFile(id))) missingFileIds.push(id);
+      if(!hasLocalFile) missingFileIds.push(id);
     }
 
     // Hiển thị tủ sách ngay lập tức sau khi đồng bộ metadata
@@ -159,10 +162,14 @@ async function syncWithCloud(){
 
     // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc local mới hơn
     for(const lb of localBooks){
+      if(!localMap[lb.id]) continue;
       const cb = cloudBooks[lb.id];
-      if(cb?.deleted && (cb.updatedAt || 0) >= (lb.updatedAt || 0)) continue;
+      const blob = await dbGetFile(lb.id);
+      if(cb?.deleted){
+        const reAdded = blob && (lb.added || 0) > (cb.updatedAt || 0);
+        if(!reAdded) continue;
+      }
       if(!cb || (lb.updatedAt || 0) > (cb.updatedAt || 0)){
-        const blob = await dbGetFile(lb.id);
         if(blob) await cloudSaveFile(lb.id, blob);
         await cloudSaveMeta(lb);
       }

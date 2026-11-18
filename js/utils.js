@@ -21,10 +21,8 @@ const P = {
   settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
 };
 const ic = (n,s) => `<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${P[n]}</svg>`;
-const YT = '<svg viewBox="0 0 24 24" style="width:26px;height:20px"><rect x="1" y="4" width="22" height="16" rx="5" fill="#ff0000"/><path d="M10 9l5 3-5 3z" fill="#fff"/></svg>';
-const DRIVE = '<svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M8 3h8l6 10h-8z" fill="#fbbc04"/><path d="M8 3 2 13l4 7 6-10z" fill="#0f9d58"/><path d="M6 20h13l3-7H9z" fill="#4285f4"/></svg>';
 document.querySelectorAll('[data-i]').forEach(e => {
-  const k = e.dataset.i; e.outerHTML = k==='yt' ? YT : k==='drive' ? DRIVE : ic(k);
+  e.outerHTML = ic(e.dataset.i);
 });
 const $ = id => document.getElementById(id);
 

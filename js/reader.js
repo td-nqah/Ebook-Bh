@@ -32,7 +32,14 @@ async function openBook(id, speak){
       blob=await cloudGetFile(id);
       if(blob) await idbPutFileLocal(id,blob);
     }
-    if(!blob) throw new Error('Mất dữ liệu sách');
+    if(!blob){
+      busy(false);
+      if(confirm(`"${meta.name}" không còn dữ liệu trên thiết bị và Cloud. Xóa khỏi tủ sách?`)){
+        await dbDel(id);
+        refresh();
+      }
+      return;
+    }
     const zip=await JSZip.loadAsync(blob), info=await parseEpub(zip);
     let dirty=false;
     if(!meta.cover && info.cover){ meta.cover=info.cover; dirty=true; }
