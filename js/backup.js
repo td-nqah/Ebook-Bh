@@ -30,7 +30,7 @@ async function outFile(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
-const progOf = b => ({ name: b.name, size: b.size, added: b.added, opened: b.opened, chapter: b.chapter, scroll: b.scroll, total: b.total });
+const progOf = b => ({ name: b.name, size: b.size, added: b.added, opened: b.opened, chapter: b.chapter, scroll: b.scroll, total: b.total, completed: b.completed });
 
 // Sao lưu nhẹ: chỉ tiến độ đọc (JSON)
 async function exportProgress() {
@@ -59,7 +59,7 @@ async function exportAll() {
 
 // Khôi phục từ .json (chỉ tiến độ, khớp theo tên + dung lượng) hoặc .zip (cả sách)
 async function applyProg(b, p) {
-  Object.assign(b, { chapter: Math.min(p.chapter || 0, b.total - 1), scroll: p.scroll || 0, opened: p.opened });
+  Object.assign(b, { chapter: Math.min(p.chapter || 0, b.total - 1), scroll: p.scroll || 0, opened: p.opened, completed: p.completed });
   await dbPutMeta(b);
 }
 async function restoreFile(file) {

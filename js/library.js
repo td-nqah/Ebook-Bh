@@ -73,6 +73,7 @@ function renderLib(){
     const ch = b.chapter || 0;
     const cv = coverUrls[b.id] ? `<img src="${coverUrls[b.id]}" alt="">` : esc([...name][0]?.toUpperCase()||'?');
     const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
+    const isDone = b.completed ?? (b.total > 0 && (ch + 1) >= b.total);
     const isSel = selectMode && selectedIds.has(b.id);
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
     const delBtn = selectMode ? '' : `<button class="del" data-act="del" aria-label="Xóa">${ic('x')}</button>`;
@@ -81,7 +82,7 @@ function renderLib(){
       <div class="cover">${cv}</div>
       <div class="binfo">
         <div class="bname">${esc(name)}</div>
-        <div class="meta"><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
+        <div class="meta"><span class="badge ${isDone?'done':'doing'}" data-act="toggle-status" title="Nhấn để đổi trạng thái">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
       ${delBtn}</div>`;
@@ -93,6 +94,18 @@ $('list').addEventListener('click', async e=>{
   if(selectMode){
     if(selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
     renderLib();
+    return;
+  }
+  if(act==='toggle-status'){
+    e.stopPropagation();
+    const b = books.find(x=>x.id===id);
+    if(b){
+      const current = b.completed ?? (b.total > 0 && ((b.chapter||0) + 1) >= b.total);
+      b.completed = !current;
+      await dbPutMeta(b);
+      renderLib();
+      toast(b.completed ? 'Đã đánh dấu: Đã hoàn thành' : 'Đã đánh dấu: Chưa hoàn thành', 1600);
+    }
     return;
   }
   if(act==='del'){
@@ -174,6 +187,7 @@ async function addBlob(blob, fname, prog={}){
     total,
     chapter: Math.min(prog.chapter ?? existing?.chapter ?? 0, total-1),
     scroll: prog.scroll ?? existing?.scroll ?? 0,
+    completed: prog.completed ?? existing?.completed,
     updatedAt: Date.now()
   };
   await idbPutFileLocal(id, blob);
