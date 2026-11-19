@@ -134,7 +134,7 @@ function setMin(m){
   $('rtop')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
 }
-$('fold').onclick=()=>setMin(true);
+if($('fold')) $('fold').onclick=()=>setMin(true);
 $('foldToggle').onclick=()=>{
   const isMin = $('rtop').classList.contains('min');
   setMin(!isMin);
