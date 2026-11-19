@@ -54,6 +54,7 @@ async function openBook(id, speak){
   busy(false);
   $('lib').classList.add('hidden'); $('reader').classList.remove('hidden');
   $('rtitle').textContent=meta.name;
+  if($('rtitleMini')) $('rtitleMini').textContent=meta.name;
   meta.opened=Date.now();
   await showChapter(R.idx, meta.scroll||0);
   if(speak) startTTS();
@@ -84,6 +85,19 @@ async function showChapter(i, scroll=0){
     for(const im of body.querySelectorAll('img')){
       const e=zget(R.zip,resolve(ch.href,im.getAttribute('src')||''));
       if(e){ const u=URL.createObjectURL(await e.async('blob')); imgUrls.push(u); im.src=u; } else im.remove();
+    }
+    // Lọc bỏ tiêu đề chương bị trùng nếu đầu nội dung body đã có sẵn tiêu đề
+    const norm = s => (s||'').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g,'').trim();
+    const chNorm = norm(ch.title);
+    if(chNorm){
+      const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,p,div')].slice(0, 5);
+      for(const el of headNodes){
+        const txtNorm = norm(el.textContent);
+        if(txtNorm && (txtNorm === chNorm || chNorm.includes(txtNorm) || txtNorm.includes(chNorm))){
+          el.remove();
+          break;
+        }
+      }
     }
     box.append(...[...doc.importNode(body,true).childNodes]);
     if(!box.textContent.trim() && !box.querySelector('img')) box.innerHTML='<p style="color:var(--muted)">(Chương trống)</p>';
@@ -117,15 +131,15 @@ $('back').onclick=async()=>{
 $('prev').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx-1); };
 $('next').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx+1); };
 function setMin(m){
-  $('rfoot')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden');
+  $('rtop')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
 }
 $('fold').onclick=()=>setMin(true);
 $('foldToggle').onclick=()=>{
-  const isMin = $('rfoot').classList.contains('min');
+  const isMin = $('rtop').classList.contains('min');
   setMin(!isMin);
 };
-$('rfoot').classList.toggle('min',!!localStorage.getItem('xt-min'));
+$('rtop').classList.toggle('min',!!localStorage.getItem('xt-min'));
 
 // Dropdown chương (lọc theo từ khóa, ✓ ở chương hiện tại)
 function openDD(){
