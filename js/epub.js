@@ -1,7 +1,12 @@
-/* ============ IndexedDB: 'books' (meta + tiến độ), 'files' (blob EPUB) ============ */
+/* ============ IndexedDB: 'books' (meta + tiến độ), 'files' (blob EPUB), 'covers' (blob ảnh bìa riêng) ============ */
 const DB = new Promise((res,rej)=>{
-  const r = indexedDB.open('thuvienxt',1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('books',{keyPath:'id'}); r.result.createObjectStore('files'); };
+  const r = indexedDB.open('thuvienxt',2);
+  r.onupgradeneeded = (e) => {
+    const db = r.result;
+    if(!db.objectStoreNames.contains('books')) db.createObjectStore('books',{keyPath:'id'});
+    if(!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+    if(!db.objectStoreNames.contains('covers')) db.createObjectStore('covers');
+  };
   r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
 });
 async function idb(store, mode, fn){
@@ -14,6 +19,8 @@ async function idb(store, mode, fn){
 const dbAll = () => idb('books','readonly',s=>s.getAll());
 const idbPutMetaLocal = m => idb('books','readwrite',s=>s.put(m));
 const idbPutFileLocal = (id,b) => idb('files','readwrite',s=>s.put(b,id));
+const idbPutCoverLocal = (id,blob) => idb('covers','readwrite',s=>s.put(blob,id));
+const dbGetCover = id => idb('covers','readonly',s=>s.get(id));
 const dbPutMeta = m => {
   if(m) m.updatedAt = Date.now();
   const p = idbPutMetaLocal(m);
@@ -29,6 +36,7 @@ const dbGetFile = id => idb('files','readonly',s=>s.get(id));
 const idbDelLocal = async id => {
   await idb('books','readwrite',s=>s.delete(id));
   await idb('files','readwrite',s=>s.delete(id));
+  try{ await idb('covers','readwrite',s=>s.delete(id)); }catch(e){}
 };
 const dbDel = async id => {
   await idbDelLocal(id);

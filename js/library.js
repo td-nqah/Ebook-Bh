@@ -35,7 +35,12 @@ async function backfillMissingCovers(){
       await loadJSZip();
       const info = await parseEpub(await JSZip.loadAsync(blob));
       let dirty = false;
-      if(info.cover){ b.cover = info.cover; coverRefs[b.id] = info.cover; dirty = true; }
+      if(info.cover){
+        b.cover = info.cover;
+        coverRefs[b.id] = info.cover;
+        dirty = true;
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(b.id, info.cover);
+      }
       if(info.chapters.length && b.total !== info.chapters.length){
         b.total = info.chapters.length;
         if((b.chapter||0) >= b.total) b.chapter = Math.max(0, b.total-1);
@@ -49,9 +54,15 @@ async function refresh(){
   const all = await dbAll();
   const valid = [];
   for(const b of all){
-    if(!b.cover && coverRefs[b.id]){
-      b.cover = coverRefs[b.id];
-      await dbPutMeta(b).catch(()=>{});
+    if(!b.cover){
+      if(coverRefs[b.id]) b.cover = coverRefs[b.id];
+      else if(typeof dbGetCover === 'function'){
+        const localBlob = await dbGetCover(b.id);
+        if(localBlob){ b.cover = localBlob; coverRefs[b.id] = localBlob; }
+      }
+      if(!b.cover && typeof getCloudCoverUrl === 'function'){
+        b.cover = getCloudCoverUrl(b.id);
+      }
     }
     valid.push(b);
   }
@@ -101,7 +112,7 @@ function renderLib(){
       delete coverUrls[b.id];
       coverRefs[b.id] = b.cover;
       if(b.cover instanceof Blob) coverUrls[b.id]=URL.createObjectURL(b.cover);
-      else if(typeof b.cover==='string' && b.cover.startsWith('data:')) coverUrls[b.id]=b.cover;
+      else if(typeof b.cover==='string' && (b.cover.startsWith('data:') || b.cover.startsWith('http'))) coverUrls[b.id]=b.cover;
     }
     const name = b.name || 'Không tên';
     const ch = b.chapter || 0;
@@ -226,6 +237,9 @@ async function addBlob(blob, fname, prog={}){
     updatedAt: Date.now()
   };
   await idbPutFileLocal(id, blob);
+  if(info.cover && typeof idbPutCoverLocal === 'function'){
+    await idbPutCoverLocal(id, info.cover);
+  }
   await idbPutMetaLocal(meta);
   if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
   if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);

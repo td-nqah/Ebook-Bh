@@ -46,6 +46,7 @@ async function openBook(id, speak){
       meta.cover=info.cover;
       coverRefs[id]=info.cover;
       dirty=true;
+      if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
     }
     if(meta.total !== info.chapters.length){
       meta.total=info.chapters.length;

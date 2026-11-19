@@ -4,6 +4,31 @@ const SUPABASE_KEY = 'sb_publishable_tIa-8qUDYfz-YcbT53Acgg_6mjEvvmQ';
 
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
+// URL CDN ảnh bìa trực tiếp từ Supabase Storage
+function getCloudCoverUrl(id){
+  return `${SUPABASE_URL}/storage/v1/object/public/epubs/covers/${id}.jpg`;
+}
+
+async function cloudSaveCover(id, blob){
+  if(!sb || !id || !blob) return null;
+  try{
+    let uploadBlob = blob;
+    if(blob instanceof Blob && blob.size > 250000){
+      const comp = await compressCover(blob);
+      if(comp) uploadBlob = await dataUrlToBlob(comp);
+    }
+    const { error } = await sb.storage.from('epubs').upload(`covers/${id}.jpg`, uploadBlob, {
+      upsert: true,
+      contentType: uploadBlob.type || 'image/jpeg'
+    });
+    if(!error) return getCloudCoverUrl(id);
+    console.warn('Supabase upload cover error:', error);
+  }catch(e){
+    console.warn('Supabase upload cover error:', e);
+  }
+  return null;
+}
+
 function compressCover(blob){
   return new Promise(res => {
     if(!(blob instanceof Blob)) return res(null);
@@ -11,14 +36,14 @@ function compressCover(blob){
     const img = new Image();
     img.onload = () => {
       try{
-        const maxW = 240;
+        const maxW = 320;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(img.width * scale));
         c.height = Math.max(1, Math.round(img.height * scale));
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        res(c.toDataURL('image/jpeg', 0.78));
+        res(c.toDataURL('image/jpeg', 0.82));
       }catch(e){
         URL.revokeObjectURL(url);
         blobToDataUrl(blob).then(res);
@@ -56,17 +81,30 @@ async function cloudSaveMeta(meta){
   if(!sb || !meta || !meta.id) return;
   try{
     const clean = { ...meta };
+    // Nếu cover là Blob, tải ngầm lên Supabase Storage CDN và lưu đường link CDN
     if(clean.cover instanceof Blob){
-      const compressed = await compressCover(clean.cover);
-      if(compressed) clean.cover = compressed;
-    }else if(clean.cover && typeof clean.cover !== 'string'){
-      clean.cover = null;
+      try{
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, clean.cover);
+      }catch(e){}
+      const cdnUrl = await cloudSaveCover(clean.id, clean.cover);
+      clean.cover = cdnUrl || getCloudCoverUrl(clean.id);
+    }else if(typeof clean.cover === 'string' && clean.cover.startsWith('data:')){
+      // Nếu là dataURL, cố gắng đẩy lên CDN để siêu nhẹ
+      const blob = await dataUrlToBlob(clean.cover);
+      if(blob){
+        try{
+          if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, blob);
+        }catch(e){}
+        const cdnUrl = await cloudSaveCover(clean.id, blob);
+        if(cdnUrl) clean.cover = cdnUrl;
+      }
     }
     // Không ghi đè cover null lên Cloud nếu Cloud đang có ảnh bìa
     if(!clean.cover){
       try{
         const { data: cur } = await sb.from('books').select('data').eq('id', clean.id).single();
         if(cur?.data?.cover) clean.cover = cur.data.cover;
+        else clean.cover = getCloudCoverUrl(clean.id);
       }catch(e){}
     }
     const updated_at = clean.updatedAt || Date.now();
@@ -82,7 +120,7 @@ async function cloudDeleteBook(id){
   if(!sb || !id) return;
   try{
     const deletedAt = Date.now();
-    await sb.storage.from('epubs').remove([`${id}.epub`]);
+    await sb.storage.from('epubs').remove([`${id}.epub`, `covers/${id}.jpg`]);
     const { error } = await sb.from('books').upsert({
       id,
       data: { id, deleted: true, updatedAt: deletedAt },
@@ -155,14 +193,17 @@ async function syncWithCloud(){
       }
       if(!lb || (cb.updatedAt || 0) > (lb.updatedAt || 0)){
         if(typeof cb.cover === 'string' && cb.cover.startsWith('data:')){
-          cb.cover = await dataUrlToBlob(cb.cover);
+          const blob = await dataUrlToBlob(cb.cover);
+          if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, blob);
+          cb.cover = blob || cb.cover;
+        }else if(typeof cb.cover === 'string' && cb.cover.startsWith('http')){
+          // Giữ nguyên CDN URL
         }else if(!(cb.cover instanceof Blob)){
           cb.cover = null;
         }
         // Giữ lại cover cũ nếu Cloud bị thiếu hoặc null
         if(!cb.cover && (lb?.cover || coverRefs[id])) cb.cover = lb?.cover || coverRefs[id];
-        // Giữ lại thông tin total/chapter nếu hợp lý
-        if(lb && !cb.cover) cb.cover = lb.cover;
+        if(!cb.cover) cb.cover = getCloudCoverUrl(id);
         await idbPutMetaLocal(cb);
       }
       if(!hasLocalFile) missingFileIds.push(id);
