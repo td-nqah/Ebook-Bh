@@ -151,7 +151,7 @@ async function syncWithCloud(){
         }else if(!(cb.cover instanceof Blob)){
           cb.cover = null;
         }
-        if(!cb.cover && lb?.cover) cb.cover = lb.cover;
+        if(!cb.cover && (lb?.cover || coverRefs[id])) cb.cover = lb?.cover || coverRefs[id];
         await idbPutMetaLocal(cb);
       }
       if(!hasLocalFile) missingFileIds.push(id);

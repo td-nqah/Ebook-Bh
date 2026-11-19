@@ -4,6 +4,23 @@ const selectedIds = new Set();
 const coverUrls = {};
 const coverRefs = {};
 const coverFixing = new Set();
+
+async function ensureCover(b){
+  if(b.cover) return b.cover;
+  try{
+    const blob = await dbGetFile(b.id);
+    if(!blob) return null;
+    await loadJSZip();
+    const info = await parseEpub(await JSZip.loadAsync(blob));
+    if(info.cover){
+      b.cover = info.cover;
+      await dbPutMeta(b).catch(()=>{});
+      return b.cover;
+    }
+  }catch(e){}
+  return null;
+}
+
 async function backfillMissingCovers(){
   for(const b of books){
     if(b.cover || coverFixing.has(b.id)) continue;
@@ -24,7 +41,20 @@ async function backfillMissingCovers(){
     }catch(e){}
   }
 }
-async function refresh(){ books = (await dbAll()).sort((a,b)=>(b.opened||b.added)-(a.opened||a.added)); renderLib(); backfillMissingCovers(); }
+async function refresh(){
+  const all = await dbAll();
+  const valid = [];
+  for(const b of all){
+    if(!b.cover && coverRefs[b.id]){
+      b.cover = coverRefs[b.id];
+      await dbPutMeta(b).catch(()=>{});
+    }
+    valid.push(b);
+  }
+  books = valid.sort((a,b)=>(b.opened||b.added)-(a.opened||a.added));
+  renderLib();
+  backfillMissingCovers();
+}
 
 function exitSelectMode(){
   selectMode=false; selectedIds.clear();
