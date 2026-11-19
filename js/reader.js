@@ -65,7 +65,7 @@ async function showChapter(i, scroll=0){
   i=Math.max(0,Math.min(R.chapters.length-1,i)); R.idx=i;
   const ch=R.chapters[i], sc=$('scroller'), box=$('content');
   imgUrls.forEach(URL.revokeObjectURL); imgUrls=[];
-  $('ctitle').textContent=`${i+1}. ${ch.title}`;
+  $('ctitle').textContent=ch.title;
   box.innerHTML='';
   try{
     const f=zget(R.zip,ch.href); if(!f) throw new Error('thiếu file '+ch.href);
@@ -91,7 +91,7 @@ async function showChapter(i, scroll=0){
     box.innerHTML=`<p style="color:#e07a7a">Không đọc được chương này: ${esc(e.message)}</p>`;
   }
   requestAnimationFrame(()=>{ sc.scrollTop=scroll; updProgress(); saveProgress(true); });
-  $('selText').textContent=`${i+1}. ${ch.title}`;
+  $('selText').textContent=ch.title;
   $('prev').disabled=i===0; $('next').disabled=i===R.chapters.length-1;
   $('pch').textContent=`Chương ${fmtNum(i+1)} / ${fmtNum(R.chapters.length)}`;
 }
@@ -130,7 +130,7 @@ $('rfoot').classList.toggle('min',!!localStorage.getItem('xt-min'));
 // Dropdown chương (lọc theo từ khóa, ✓ ở chương hiện tại)
 function openDD(){
   const kw=$('cq').value.trim().toLowerCase(), dd=$('dd');
-  const items=[]; R.chapters.forEach((c,i)=>{ const t=`${i+1}. ${c.title}`; if(!kw||t.toLowerCase().includes(kw)) items.push([i,t]); });
+  const items=[]; R.chapters.forEach((c,i)=>{ const t=c.title; if(!kw||t.toLowerCase().includes(kw)) items.push([i,t]); });
   dd.innerHTML=items.length?items.map(([i,t])=>`<div class="it${i===R.idx?' cur':''}" data-i="${i}"><span class="ck">${i===R.idx?ic('check'):''}</span><span>${esc(t)}</span></div>`).join(''):'<div class="none">Không có chương phù hợp</div>';
   dd.classList.remove('hidden');
   const cur=dd.querySelector('.cur'); if(cur&&!kw) dd.scrollTop=cur.offsetTop-dd.clientHeight/3;

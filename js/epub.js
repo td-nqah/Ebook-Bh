@@ -131,6 +131,7 @@ async function parseEpub(zip){
   }
 
   // Lọc bỏ trang bìa và trang mục lục HTML / thông tin xuất bản ở đầu sách nếu có
+  const hasTocTitles = Object.keys(titles).length > 0;
   const isExcludedHeadPage = (item, isFirst) => {
     if(!item || !item.href) return false;
     const h = item.href.toLowerCase();
@@ -138,7 +139,9 @@ async function parseEpub(zip){
     if(item.href === guideCoverHref || item.href === guideTocHref) return true;
     if(/(^|\/)(cover|coverpage|titlepage|front[-_]?cover|bia)\.(x?html?|xml)$/i.test(h)) return true;
     if(/(^|\/)(table[-_]?of[-_]?contents|contents|toc|muc[-_]?luc)\.(x?html?|xml)$/i.test(h)) return true;
-    if(/^(cover|bìa|trang bìa|ảnh bìa|title page|thông tin|information|table of contents|mục lục)$/i.test(t)) return true;
+    if(/(^|\/)(dtv[-_]?ebook|gioi[-_]?thieu|thong[-_]?tin|intro|about|preface|foreword|publisher)/i.test(h)) return true;
+    if(/^(cover|bìa|trang bìa|ảnh bìa|title page|thông tin|information|table of contents|mục lục|giới thiệu)$/i.test(t)) return true;
+    if(hasTocTitles && !titles[item.href]) return true;
     if(isFirst){
       const f = zget(zip, item.href);
       if(f){
@@ -154,7 +157,7 @@ async function parseEpub(zip){
   };
 
   let startIdx = 0;
-  while(startIdx < Math.min(5, spine.length - 1) && isExcludedHeadPage(spine[startIdx], startIdx === 0)){
+  while(startIdx < Math.min(8, spine.length - 1) && isExcludedHeadPage(spine[startIdx], startIdx === 0)){
     startIdx++;
   }
   const readingSpine = spine.slice(startIdx);
