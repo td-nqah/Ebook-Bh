@@ -73,7 +73,7 @@ function renderLib(){
     const ch = b.chapter || 0;
     const cv = coverUrls[b.id] ? `<img src="${coverUrls[b.id]}" alt="">` : esc([...name][0]?.toUpperCase()||'?');
     const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
-    const isDone = b.completed ?? (b.total > 0 && (ch + 1) >= b.total);
+    const isDone = b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name));
     const isSel = selectMode && selectedIds.has(b.id);
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
     const delBtn = selectMode ? '' : `<button class="del" data-act="del" aria-label="Xóa">${ic('x')}</button>`;
@@ -82,7 +82,7 @@ function renderLib(){
       <div class="cover">${cv}</div>
       <div class="binfo">
         <div class="bname">${esc(name)}</div>
-        <div class="meta"><span class="badge ${isDone?'done':'doing'}" data-act="toggle-status" title="Nhấn để đổi trạng thái">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
+        <div class="meta"><span class="badge ${isDone?'done':'doing'}" data-act="toggle-status" title="Nhấn để đổi tình trạng sách">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
       ${delBtn}</div>`;
@@ -100,11 +100,11 @@ $('list').addEventListener('click', async e=>{
     e.stopPropagation();
     const b = books.find(x=>x.id===id);
     if(b){
-      const current = b.completed ?? (b.total > 0 && ((b.chapter||0) + 1) >= b.total);
+      const current = b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||''));
       b.completed = !current;
       await dbPutMeta(b);
       renderLib();
-      toast(b.completed ? 'Đã đánh dấu: Đã hoàn thành' : 'Đã đánh dấu: Chưa hoàn thành', 1600);
+      toast(b.completed ? 'Tình trạng: Đã hoàn thành' : 'Tình trạng: Chưa hoàn thành', 1600);
     }
     return;
   }
@@ -179,6 +179,7 @@ async function addBlob(blob, fname, prog={}){
   const existing = (await dbAll()).find(b => b.name === name && b.size === blob.size);
   const id = existing ? existing.id : await deterministicBookId(name, blob.size);
   const total = info.chapters.length;
+  const isFullKw = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
   const meta = {
     id, name, size: blob.size,
     added: prog.added || existing?.added || Date.now(),
@@ -187,7 +188,7 @@ async function addBlob(blob, fname, prog={}){
     total,
     chapter: Math.min(prog.chapter ?? existing?.chapter ?? 0, total-1),
     scroll: prog.scroll ?? existing?.scroll ?? 0,
-    completed: prog.completed ?? existing?.completed,
+    completed: prog.completed ?? existing?.completed ?? (isFullKw ? true : false),
     updatedAt: Date.now()
   };
   await idbPutFileLocal(id, blob);
