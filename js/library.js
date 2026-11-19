@@ -26,12 +26,16 @@ async function backfillMissingCovers(){
     if(b.cover || coverFixing.has(b.id)) continue;
     coverFixing.add(b.id);
     try{
-      const blob = await dbGetFile(b.id);
+      let blob = await dbGetFile(b.id);
+      if(!blob && typeof cloudGetFile === 'function') {
+        blob = await cloudGetFile(b.id);
+        if(blob) await idbPutFileLocal(b.id, blob);
+      }
       if(!blob) continue;
       await loadJSZip();
       const info = await parseEpub(await JSZip.loadAsync(blob));
       let dirty = false;
-      if(info.cover){ b.cover = info.cover; dirty = true; }
+      if(info.cover){ b.cover = info.cover; coverRefs[b.id] = info.cover; dirty = true; }
       if(info.chapters.length && b.total !== info.chapters.length){
         b.total = info.chapters.length;
         if((b.chapter||0) >= b.total) b.chapter = Math.max(0, b.total-1);

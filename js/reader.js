@@ -42,7 +42,11 @@ async function openBook(id, speak){
     }
     const zip=await JSZip.loadAsync(blob), info=await parseEpub(zip);
     let dirty=false;
-    if(!meta.cover && info.cover){ meta.cover=info.cover; dirty=true; }
+    if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
+      meta.cover=info.cover;
+      coverRefs[id]=info.cover;
+      dirty=true;
+    }
     if(meta.total !== info.chapters.length){
       meta.total=info.chapters.length;
       if(meta.chapter >= meta.total) meta.chapter=Math.max(0, meta.total-1);
@@ -117,6 +121,7 @@ function updProgress(){
 }
 const saveProgress=(now)=>{ if(!R) return;
   R.meta.chapter=R.idx; R.meta.scroll=$('scroller').scrollTop; R.meta.opened=Date.now();
+  if(!R.meta.cover && coverRefs[R.meta.id]) R.meta.cover = coverRefs[R.meta.id];
   return dbPutMeta(R.meta).catch(()=>{});
 };
 const saveLater=debounce(saveProgress,500);

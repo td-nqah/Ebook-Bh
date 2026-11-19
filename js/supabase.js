@@ -57,9 +57,17 @@ async function cloudSaveMeta(meta){
   try{
     const clean = { ...meta };
     if(clean.cover instanceof Blob){
-      clean.cover = await compressCover(clean.cover);
+      const compressed = await compressCover(clean.cover);
+      if(compressed) clean.cover = compressed;
     }else if(clean.cover && typeof clean.cover !== 'string'){
       clean.cover = null;
+    }
+    // Không ghi đè cover null lên Cloud nếu Cloud đang có ảnh bìa
+    if(!clean.cover){
+      try{
+        const { data: cur } = await sb.from('books').select('data').eq('id', clean.id).single();
+        if(cur?.data?.cover) clean.cover = cur.data.cover;
+      }catch(e){}
     }
     const updated_at = clean.updatedAt || Date.now();
     clean.updatedAt = updated_at;
@@ -151,7 +159,10 @@ async function syncWithCloud(){
         }else if(!(cb.cover instanceof Blob)){
           cb.cover = null;
         }
+        // Giữ lại cover cũ nếu Cloud bị thiếu hoặc null
         if(!cb.cover && (lb?.cover || coverRefs[id])) cb.cover = lb?.cover || coverRefs[id];
+        // Giữ lại thông tin total/chapter nếu hợp lý
+        if(lb && !cb.cover) cb.cover = lb.cover;
         await idbPutMetaLocal(cb);
       }
       if(!hasLocalFile) missingFileIds.push(id);
