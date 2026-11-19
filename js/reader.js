@@ -53,7 +53,7 @@ async function openBook(id, speak){
   }catch(e){ busy(false); return toast('Không mở được sách: '+e.message,4000); }
   busy(false);
   $('lib').classList.add('hidden'); $('reader').classList.remove('hidden');
-  $('rtitle').textContent=meta.name; $('mtitle').textContent=meta.name;
+  $('rtitle').textContent=meta.name;
   meta.opened=Date.now();
   await showChapter(R.idx, meta.scroll||0);
   if(speak) startTTS();
@@ -117,13 +117,15 @@ $('back').onclick=async()=>{
 $('prev').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx-1); };
 $('next').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx+1); };
 function setMin(m){
-  $('rtop').classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden');
+  $('rfoot')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
 }
 $('fold').onclick=()=>setMin(true);
-$('unfold').onclick=()=>setMin(false);
-$('mback').onclick=()=>$('back').click();
-$('rtop').classList.toggle('min',!!localStorage.getItem('xt-min'));
+$('foldToggle').onclick=()=>{
+  const isMin = $('rfoot').classList.contains('min');
+  setMin(!isMin);
+};
+$('rfoot').classList.toggle('min',!!localStorage.getItem('xt-min'));
 
 // Dropdown chương (lọc theo từ khóa, ✓ ở chương hiện tại)
 function openDD(){

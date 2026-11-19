@@ -108,9 +108,13 @@ async function parseEpub(zip){
       });
     }
   }catch(e){ console.warn('TOC lỗi, dùng tên mặc định',e); }
-  // Kiểm tra trang đầu tiên có phải trang bìa cover không (để không tính thành 1 chương)
+  // Kiểm tra trang đầu tiên có phải trang bìa cover không (để lấy ảnh bìa)
   const guideCoverHref = (() => {
     const ref = tags(opf, 'reference').find(r => (r.getAttribute('type')||'').toLowerCase() === 'cover');
+    return ref?.getAttribute('href') ? resolve(opfPath, ref.getAttribute('href')) : '';
+  })();
+  const guideTocHref = (() => {
+    const ref = tags(opf, 'reference').find(r => (r.getAttribute('type')||'').toLowerCase() === 'toc');
     return ref?.getAttribute('href') ? resolve(opfPath, ref.getAttribute('href')) : '';
   })();
   async function extractFirstImg(htmlHref){
@@ -126,27 +130,34 @@ async function parseEpub(zip){
     }catch(e){ return null; }
   }
 
-  let firstIsCover = false;
-  if(spine.length > 1){
-    const first = spine[0];
-    const firstTitle = (titles[first.href] || '').trim().toLowerCase();
-    const isCoverHref = /(^|\/)(cover|coverpage|titlepage|bia)\.(x?html?|xml)$/i.test(first.href);
-    const isCoverTitle = /^(cover|bìa|trang bìa|ảnh bìa|title page)$/i.test(firstTitle);
-    if(first.href === guideCoverHref || isCoverHref || isCoverTitle){
-      firstIsCover = true;
-    } else {
-      const f = zget(zip, first.href);
+  // Lọc bỏ trang bìa và trang mục lục HTML / thông tin xuất bản ở đầu sách nếu có
+  const isExcludedHeadPage = (item, isFirst) => {
+    if(!item || !item.href) return false;
+    const h = item.href.toLowerCase();
+    const t = (titles[item.href] || '').trim().toLowerCase();
+    if(item.href === guideCoverHref || item.href === guideTocHref) return true;
+    if(/(^|\/)(cover|coverpage|titlepage|front[-_]?cover|bia)\.(x?html?|xml)$/i.test(h)) return true;
+    if(/(^|\/)(table[-_]?of[-_]?contents|contents|toc|muc[-_]?luc)\.(x?html?|xml)$/i.test(h)) return true;
+    if(/^(cover|bìa|trang bìa|ảnh bìa|title page|thông tin|information|table of contents|mục lục)$/i.test(t)) return true;
+    if(isFirst){
+      const f = zget(zip, item.href);
       if(f){
         try{
-          const d = new DOMParser().parseFromString(await f.async('string'), 'text/html');
+          const d = new DOMParser().parseFromString(f.asText ? f.asText() : '', 'text/html');
           const hasImg = !!d.querySelector('img, image');
           const txt = (d.body?.textContent || '').replace(/\s+/g, ' ').trim();
-          if(hasImg && txt.length <= 40) firstIsCover = true;
+          if(hasImg && txt.length <= 40) return true;
         }catch(e){}
       }
     }
+    return false;
+  };
+
+  let startIdx = 0;
+  while(startIdx < Math.min(5, spine.length - 1) && isExcludedHeadPage(spine[startIdx], startIdx === 0)){
+    startIdx++;
   }
-  const readingSpine = firstIsCover ? spine.slice(1) : spine;
+  const readingSpine = spine.slice(startIdx);
   const chapterList = readingSpine.map((m,i)=>({href:m.href, title:titles[m.href]||('Chương '+(i+1))}));
 
   // tiêu đề + ảnh bìa (hỗ trợ cả meta cover, cover-image, guide, trang bìa đầu tiên và tên file chứa cover)
@@ -162,7 +173,7 @@ async function parseEpub(zip){
     cover = await extractFirstImg(cItem.href);
   }
   if(!cover && guideCoverHref) cover = await extractFirstImg(guideCoverHref);
-  if(!cover && firstIsCover) cover = await extractFirstImg(spine[0].href);
+  if(!cover && startIdx > 0) cover = await extractFirstImg(spine[0].href);
   if(!cover){
     const fallbackImg = Object.values(man).find(m => /image/.test(m.type) && /cover/i.test(m.href));
     if(fallbackImg){ try{ cover = await zget(zip, fallbackImg.href).async('blob'); }catch(e){} }

@@ -48,26 +48,15 @@
 <!-- ===== MÀN HÌNH 2: ĐỌC TRUYỆN ===== -->
 <div id="reader" class="screen hidden">
   <div class="rtop" id="rtop">
-    <div class="collapsible"><div class="in">
-      <div class="rhead">
-        <button class="sq" id="back" aria-label="Quay lại"><span data-i="back"></span></button>
-        <div class="title" id="rtitle"></div>
-        <button class="sq" id="trans" aria-label="Dịch"><span data-i="lang"></span></button>
-        <button class="sq" id="tts" aria-label="Đọc"><span data-i="head"></span></button>
-        <button class="sq" id="more" aria-label="Tùy chọn"><span data-i="dots"></span></button>
+    <div class="rtop-prog">
+      <div class="bar"><i id="pbar"></i></div>
+      <div class="rtop-prog-row">
+        <span class="rtop-prog-title" id="rtitle"></span>
+        <div class="rtop-prog-stat">
+          <span id="pch"></span>
+          <b id="ppct">0%</b>
+        </div>
       </div>
-      <div class="rsearch"><label class="field"><span data-i="search"></span><input id="cq" placeholder="Tìm chương..." autocomplete="off"><button id="cPaste" aria-label="Dán"><span data-i="clip"></span></button></label></div>
-      <div class="nav">
-        <button class="nbtn" id="prev"><span data-i="chevL"></span>Trước</button>
-        <button class="nbtn sel" id="sel"><span id="selText"></span><span data-i="updown"></span></button>
-        <button class="nbtn" id="next">Sau<span data-i="chevR"></span></button>
-      </div>
-      <button class="fold" id="fold"><span data-i="chevU"></span>Thu nhỏ</button>
-    </div></div>
-    <div class="mini">
-      <button class="mb" id="mback" aria-label="Quay lại"><span data-i="back"></span></button>
-      <div class="mt" id="mtitle"></div>
-      <button class="me" id="unfold" aria-label="Mở rộng"><span data-i="chevD"></span></button>
     </div>
     <div class="dd hidden" id="dd"></div>
     <div class="menu hidden" id="menu">
@@ -79,9 +68,23 @@
     <div class="dd mdd hidden" id="mdd"></div>
   </div>
   <div id="scroller"><h2 id="ctitle"></h2><div id="content"></div></div>
-  <div class="rfoot">
-    <div class="bar"><i id="pbar"></i></div>
-    <div class="row"><span id="pch"></span><b id="ppct">0%</b></div>
+  <div class="rfoot" id="rfoot">
+    <div class="collapsible"><div class="in">
+      <div class="rsearch"><label class="field"><span data-i="search"></span><input id="cq" placeholder="Tìm chương..." autocomplete="off"><button id="cPaste" aria-label="Dán"><span data-i="clip"></span></button></label></div>
+      <div class="rhead">
+        <button class="sq" id="back" aria-label="Quay lại"><span data-i="back"></span></button>
+        <button class="sq" id="trans" aria-label="Dịch"><span data-i="lang"></span></button>
+        <button class="sq" id="tts" aria-label="Đọc"><span data-i="head"></span></button>
+        <button class="sq" id="more" aria-label="Tùy chọn"><span data-i="dots"></span></button>
+      </div>
+      <button class="fold" id="fold"><span data-i="chevD"></span>Thu nhỏ</button>
+    </div></div>
+    <div class="rfoot-nav">
+      <button class="nbtn" id="prev"><span data-i="chevL"></span>Trước</button>
+      <button class="nbtn sel" id="sel"><span id="selText"></span><span data-i="updown"></span></button>
+      <button class="nbtn" id="next">Sau<span data-i="chevR"></span></button>
+      <button class="sq ftoggle" id="foldToggle" aria-label="Hiện/ẩn công cụ"><span data-i="chevU"></span></button>
+    </div>
   </div>
 </div>
 
