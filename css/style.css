@@ -87,10 +87,10 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .rtop:not(.min) .ftoggle svg{transform:rotate(180deg)}
 
 #scroller{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 20px 40px}
-#scroller h2{color:var(--accent);font-style:italic;font-weight:800;font-size:25px;line-height:1.35;margin:34px 0 16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+#scroller h2{color:#fff;font-style:normal;font-weight:700;font-size:24px;line-height:1.35;margin:34px 0 16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 #content{font-family:var(--ff);font-size:var(--fs);line-height:var(--lh);text-align:left;word-wrap:break-word;overflow-wrap:anywhere}
 #content p,#content div{margin:0 0 1.1em}
-#content h1,#content h2,#content h3,#content h4{font-size:1.1em;margin:1em 0 .6em}
+#content h1,#content h2,#content h3,#content h4,#content h5,#content h6{color:#fff;font-style:normal;font-weight:700;font-size:1.15em;margin:1.2em 0 .6em}
 #content img{max-width:100%;height:auto;border-radius:8px;display:block;margin:12px auto}
 #content a{color:var(--accent);text-decoration:none}
 
