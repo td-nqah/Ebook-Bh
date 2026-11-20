@@ -13,9 +13,10 @@ function relWakeLock(){
   if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; }
 }
 const FONTS=[
-  {v:"-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,'Noto Sans','PingFang SC','Microsoft YaHei',sans-serif",t:'Hệ thống'},
-  {v:"'Times New Roman',Times,'Noto Serif',serif",t:'Times New Roman'},
-  {v:"Georgia,'Times New Roman','Songti SC','Noto Serif',serif",t:'Serif'},
+  {v:"-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,'Noto Sans',sans-serif",t:'Hệ thống'},
+  {v:"'Lora',Georgia,serif",t:'Lora'},
+  {v:"'Literata',Georgia,serif",t:'Literata'},
+  {v:"Georgia,'Songti SC','Noto Serif',serif",t:'Serif'},
   {v:"ui-monospace,Menlo,Consolas,monospace",t:'Mono'}
 ];
 let VOICES=[{v:'',t:'Mặc định'}];
@@ -408,7 +409,7 @@ $('mdd').addEventListener('click',e=>{
   else { S.voice=picked.v; applySet(); if(speaking){ stopTTS(); startTTS(); } }
   $('mdd').classList.add('hidden');
 });
-$('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
+if($('trans')) $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 
 // Nạp danh sách giọng đọc có sẵn trên thiết bị/trình duyệt
 function loadVoices(){
