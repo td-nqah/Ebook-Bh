@@ -147,7 +147,7 @@ async function precacheChapter(idx){
           el.remove();
           continue;
         }
-        if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm))){
+        if(rawTxt.length <= 120 && txtNorm && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
           el.remove();
           continue;
         }
@@ -233,7 +233,7 @@ async function showChapter(i, scroll=0){
             el.remove();
             continue;
           }
-          if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm))){
+          if(rawTxt.length <= 120 && txtNorm && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
             el.remove();
             continue;
           }

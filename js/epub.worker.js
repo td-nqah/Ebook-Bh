@@ -10,15 +10,23 @@ function cleanChapterTitle(t){
   if(!t) return '';
   t = t.trim().replace(/^[\s\r\n]+|[\s\r\n]+$/g, '');
   if(t.includes('\n')) t = t.split('\n')[0].trim();
+
+  // Giữ nguyên 100% các tiêu đề tự thêm (như 'Chương ? : "..."', 'Chương 1: "..."') và mọi tiêu đề hợp lệ <= 100 ký tự
+  if(t.length <= 100) return t;
+
+  // Chỉ can thiệp khi tiêu đề bị cào dính cả đoạn văn bất thường (> 100 ký tự)
   const mNum = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap)\s+\d+[^0-9]*?\d+)(?=[A-ZÀ-Ỹ][a-zà-ỹ])/u);
   if(mNum && mNum[1].length <= 80) return mNum[1].trim();
-  const mQuote = t.match(/^(.*?[^:.\s]+)(?:\s*[:.]\s*[“"'].*)$/);
+
+  const mQuote = t.match(/^(.*?[^:.\s]+)\s*[:.]\s*[“"'](.{40,})[”"']?$/);
   if(mQuote && mQuote[1].length <= 80 && mQuote[1].length >= 3) return mQuote[1].trim();
-  if(t.length <= 80) return t;
+
   const mSpace = t.match(/^(.*?)\s{2,}/);
   if(mSpace && mSpace[1].length <= 80) return mSpace[1].trim();
+
   const mDot = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter)\s+\d+[^.]*?)\.\s+/u);
   if(mDot && mDot[1].length <= 80) return mDot[1].trim();
+
   return t.slice(0, 80).trim() + '...';
 }
 

@@ -50,15 +50,17 @@ function cleanChapterTitle(t){
   t = t.trim().replace(/^[\s\r\n]+|[\s\r\n]+$/g, '');
   if(t.includes('\n')) t = t.split('\n')[0].trim();
 
+  // Giữ nguyên 100% các tiêu đề tự thêm (như 'Chương ? : "..."', 'Chương 1: "..."') và mọi tiêu đề hợp lệ <= 100 ký tự
+  if(t.length <= 100) return t;
+
+  // Chỉ can thiệp khi tiêu đề bị cào dính cả đoạn văn bất thường (> 100 ký tự)
   // 1. Số bị dính chữ hoa (VD: 'Chương 1369: Phần Viêm Cốc 2Bình tĩnh...')
   const mNum = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap)\s+\d+[^0-9]*?\d+)(?=[A-ZÀ-Ỹ][a-zà-ỹ])/u);
   if(mNum && mNum[1].length <= 80) return mNum[1].trim();
 
-  // 2. Dính dấu hai chấm/chấm theo sau bởi ngoặc kép/lời thoại (VD: 'Chương 5: Gặp lại: "Ngươi là ai?"')
-  const mQuote = t.match(/^(.*?[^:.\s]+)(?:\s*[:.]\s*[“"'].*)$/);
+  // 2. Dính lời thoại mở đầu dài (> 40 ký tự) sau dấu hai chấm
+  const mQuote = t.match(/^(.*?[^:.\s]+)\s*[:.]\s*[“"'](.{40,})[”"']?$/);
   if(mQuote && mQuote[1].length <= 80 && mQuote[1].length >= 3) return mQuote[1].trim();
-
-  if(t.length <= 80) return t;
 
   // 3. Có khoảng trắng kép hoặc tab phân cách với đoạn văn
   const mSpace = t.match(/^(.*?)\s{2,}/);
