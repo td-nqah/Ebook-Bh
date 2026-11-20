@@ -146,7 +146,6 @@ function renderLib(){
     const isDone = b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name));
     const isSel = selectMode && selectedIds.has(b.id);
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
-    const delBtn = selectMode ? '' : `<button class="del" data-act="del" aria-label="Xóa">${ic('x')}</button>`;
     return `<div class="book${isSel?' selected':''}" data-id="${b.id}">
       ${chk}
       <div class="cover">${cv}</div>
@@ -155,7 +154,6 @@ function renderLib(){
         <div class="meta"><span class="badge ${isDone?'done':'doing'}" data-act="toggle-status" title="Nhấn để đổi tình trạng sách">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
-      ${delBtn}
       <button class="swipe-del" data-act="del" aria-label="Xóa">${ic('x')}<span>Xóa</span></button>
     </div>`;
   }).join('');
