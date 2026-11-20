@@ -21,6 +21,7 @@ const FONTS=[
 ];
 let VOICES=[{v:'',t:'Mặc định'}];
 const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":20,"lh":1.9,"ff":""}');
+if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
 function applySet(){
   const d=document.documentElement.style;
   d.setProperty('--fs',S.fs+'px'); d.setProperty('--lh',S.lh);
@@ -292,7 +293,7 @@ $('back').onclick=async()=>{
   for(const c of chapterCache.values()) c.imgUrls?.forEach(URL.revokeObjectURL);
   chapterCache.clear();
   if(R){ R.zip=null; R=null; }
-  $('reader').classList.add('hidden'); $('lib').classList.remove('hidden'); closeDD(); $('menu').classList.add('hidden'); refresh();
+  $('reader').classList.add('hidden'); $('lib').classList.remove('hidden'); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden'); refresh();
 };
 $('prev').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx-1); };
 $('next').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx+1); };
@@ -363,7 +364,7 @@ function openDD(){
   renderDDVirtual();
 }
 const closeDD=()=>$('dd').classList.add('hidden');
-$('sel').onclick=e=>{ e.stopPropagation(); $('dd').classList.contains('hidden')?openDD():closeDD(); $('menu').classList.add('hidden'); };
+$('sel').onclick=e=>{ e.stopPropagation(); $('dd').classList.contains('hidden')?openDD():closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden'); };
 $('cq').addEventListener('input',debounce(openDD,150));
 $('cPaste').onclick=async()=>{ try{ $('cq').value=await navigator.clipboard.readText(); openDD(); }catch(e){ toast('Không đọc được clipboard'); } };
 $('dd').addEventListener('click',e=>{
@@ -381,18 +382,53 @@ document.addEventListener('click',e=>{
 let mddKind='';
 function openMenuDD(kind){
   const mdd=$('mdd');
-  if(!mdd.classList.contains('hidden') && mddKind===kind){ mdd.classList.add('hidden'); return; }
+  if(!mdd.classList.contains('hidden') && mddKind===kind){
+    mdd.classList.add('hidden');
+    $('menu').classList.remove('hidden');
+    return;
+  }
   mddKind=kind;
+  if(kind==='voice') loadVoices();
   const items=kind==='ff'?FONTS:VOICES;
   const curVal=kind==='ff'?(S.ff||FONTS[0].v):(S.voice||'');
-  mdd.innerHTML=items.map((it,i)=>{
+  const title=kind==='ff'?'Chọn font chữ':'Chọn giọng đọc';
+
+  let listHtml=items.map((it,i)=>{
     const cur=it.v===curVal;
-    return `<div class="it${cur?' cur':''}" data-i="${i}"><span class="ck">${cur?ic('check'):''}</span><span>${esc(it.t)}</span></div>`;
+    return `<div class="it${cur?' cur':''}" data-i="${i}"><span class="ck">${cur?ic('check'):''}</span><span class="lbl">${esc(it.t)}</span></div>`;
   }).join('');
+
+  if(kind==='voice' && items.length<=1){
+    listHtml+=`<div class="mdd-hint">Thiết bị hiện chỉ có giọng đọc mặc định. Bạn có thể cài thêm giọng tiếng Việt trong Cài đặt hệ thống của máy.</div>`;
+  }
+
+  mdd.innerHTML=`<div class="mdd-head">
+    <button type="button" class="mdd-back" id="mddBack">${ic('chevL')}<span>Quay lại</span></button>
+    <span class="mdd-title">${title}</span>
+  </div>`+listHtml;
+
+  $('menu').classList.add('hidden');
   mdd.classList.remove('hidden');
-  const curEl=mdd.querySelector('.cur'); if(curEl) mdd.scrollTop=curEl.offsetTop-mdd.clientHeight/3;
+
+  $('mddBack').onclick=e=>{
+    e.stopPropagation();
+    mdd.classList.add('hidden');
+    $('menu').classList.remove('hidden');
+  };
+
+  const curEl=mdd.querySelector('.cur');
+  if(curEl) mdd.scrollTop=curEl.offsetTop-mdd.clientHeight/3;
 }
-$('more').onclick=e=>{ e.stopPropagation(); closeDD(); $('mdd').classList.add('hidden'); $('menu').classList.toggle('hidden'); };
+$('more').onclick=e=>{
+  e.stopPropagation();
+  closeDD();
+  if(!$('mdd').classList.contains('hidden')){
+    $('mdd').classList.add('hidden');
+    $('menu').classList.add('hidden');
+  } else {
+    $('menu').classList.toggle('hidden');
+  }
+};
 $('menu').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b || !b.dataset.k) return;
   const d=+b.dataset.d;
@@ -403,11 +439,13 @@ $('menu').addEventListener('click',e=>{
 $('ffBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('ff'); };
 $('voiceBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('voice'); };
 $('mdd').addEventListener('click',e=>{
+  if(e.target.closest('#mddBack')) return;
   const it=e.target.closest('.it'); if(!it) return;
   const picked=(mddKind==='ff'?FONTS:VOICES)[+it.dataset.i]; if(!picked) return;
   if(mddKind==='ff'){ S.ff=picked.v; applySet(); }
   else { S.voice=picked.v; applySet(); if(speaking){ stopTTS(); startTTS(); } }
   $('mdd').classList.add('hidden');
+  $('menu').classList.remove('hidden');
 });
 if($('trans')) $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 
