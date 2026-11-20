@@ -1,4 +1,7 @@
 /* ============ IndexedDB: 'books' (meta + tiến độ), 'files' (blob EPUB), 'covers' (blob ảnh bìa riêng) ============ */
+if(navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(()=>{});
+}
 const DB = new Promise((res,rej)=>{
   const r = indexedDB.open('thuvienxt',2);
   r.onupgradeneeded = (e) => {
@@ -191,4 +194,59 @@ async function parseEpub(zip){
   }
   return {chapters:chapterList,title,cover};
 }
+
+/* ============ Web Worker Runner for EPUB ============ */
+let epubWorker = null;
+let reqCounter = 0;
+const workerCallbacks = new Map();
+
+function initEpubWorker(){
+  if(epubWorker || typeof Worker === 'undefined') return epubWorker;
+  try{
+    epubWorker = new Worker('js/epub.worker.js');
+    epubWorker.onmessage = (e) => {
+      const { reqId, success, result, error } = e.data;
+      const cb = workerCallbacks.get(reqId);
+      if(cb){
+        workerCallbacks.delete(reqId);
+        if(success) cb.res(result);
+        else cb.rej(new Error(error));
+      }
+    };
+    epubWorker.onerror = () => { epubWorker = null; };
+  }catch(e){
+    epubWorker = null;
+  }
+  return epubWorker;
+}
+
+// shortcut: ưu tiên Web Worker xử lý ngầm, nếu lỗi tự fallback về main thread
+async function parseEpubFast(blob, zipInstance){
+  const w = initEpubWorker();
+  if(w && blob instanceof Blob){
+    try{
+      const reqId = ++reqCounter;
+      const resPromise = new Promise((res, rej) => {
+        workerCallbacks.set(reqId, { res, rej });
+        setTimeout(() => {
+          if(workerCallbacks.has(reqId)){
+            workerCallbacks.delete(reqId);
+            rej(new Error('Worker timeout'));
+          }
+        }, 8000);
+      });
+      w.postMessage({ reqId, blob });
+      const data = await resPromise;
+      let cover = null;
+      if(data.coverBuffer){
+        cover = new Blob([data.coverBuffer], { type: 'image/jpeg' });
+      }
+      return { chapters: data.chapters, title: data.title, cover };
+    }catch(e){}
+  }
+  await loadJSZip();
+  const zip = zipInstance || await JSZip.loadAsync(blob);
+  return parseEpub(zip);
+}
+
 

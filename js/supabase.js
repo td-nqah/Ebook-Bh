@@ -191,7 +191,10 @@ async function syncWithCloud(){
         }
         continue;
       }
-      if(!lb || (cb.updatedAt || 0) > (lb.updatedAt || 0)){
+      // Hòa giải xung đột Whispersync: ưu tiên chương đọc xa hơn hoặc timestamp mới hơn
+      const cloudFurther = (cb.chapter || 0) > (lb?.chapter || 0);
+      const cloudNewer = (cb.updatedAt || 0) > (lb?.updatedAt || 0);
+      if(!lb || cloudFurther || cloudNewer){
         if(typeof cb.cover === 'string' && cb.cover.startsWith('data:')){
           const blob = await dataUrlToBlob(cb.cover);
           if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, blob);
@@ -212,7 +215,7 @@ async function syncWithCloud(){
     // Hiển thị tủ sách ngay lập tức sau khi đồng bộ metadata
     if(typeof refresh === 'function') await refresh();
 
-    // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc local mới hơn
+    // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc local mới hơn / đọc xa hơn
     for(const lb of localBooks){
       if(!localMap[lb.id]) continue;
       const cb = cloudBooks[lb.id];
@@ -221,7 +224,9 @@ async function syncWithCloud(){
         const reAdded = blob && (lb.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
-      if(!cb || (lb.updatedAt || 0) > (cb.updatedAt || 0)){
+      const localFurther = (lb.chapter || 0) > (cb?.chapter || 0);
+      const localNewer = (lb.updatedAt || 0) > (cb?.updatedAt || 0);
+      if(!cb || localFurther || localNewer){
         if(blob) await cloudSaveFile(lb.id, blob);
         await cloudSaveMeta(lb);
       }
@@ -242,14 +247,90 @@ async function syncWithCloud(){
   }
 }
 
+/* ============ Supabase Realtime Multi-device Sync ============ */
+let rtChannel = null;
+function initRealtimeSync(){
+  if(!sb || !sb.channel || rtChannel) return;
+  try{
+    rtChannel = sb.channel('public:books')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'books' }, async (payload) => {
+        handleRealtimeChange(payload);
+      })
+      .subscribe();
+  }catch(e){
+    console.warn('Realtime init error:', e);
+  }
+}
+
+async function handleRealtimeChange(payload){
+  try{
+    const { eventType, new: newRow, old: oldRow } = payload;
+    if(eventType === 'DELETE'){
+      const id = oldRow?.id;
+      if(id){
+        await idbDelLocal(id);
+        if(typeof refresh === 'function') refresh();
+      }
+      return;
+    }
+    const remote = newRow?.data;
+    if(!remote || !remote.id) return;
+    if(remote.deleted){
+      await idbDelLocal(remote.id);
+      if(typeof refresh === 'function') refresh();
+      return;
+    }
+
+    const localBooks = await dbAll();
+    const local = localBooks.find(b => b.id === remote.id);
+
+    // Xử lý Whispersync khi đang mở đọc truyện này
+    if(typeof R !== 'undefined' && R && R.meta && R.meta.id === remote.id){
+      const remoteCh = remote.chapter || 0;
+      const remoteScroll = remote.scroll || 0;
+      const remoteTime = remote.updatedAt || 0;
+      const localTime = R.meta.opened || 0;
+      if(remoteCh > R.idx || (remoteCh === R.idx && remoteTime > localTime && Math.abs(remoteScroll - ($('scroller')?.scrollTop||0)) > 200)){
+        if(typeof toast === 'function') toast(`Đồng bộ từ thiết bị khác: Chương ${remoteCh + 1}`, 2200);
+        R.meta.chapter = remoteCh;
+        R.meta.scroll = remoteScroll;
+        await idbPutMetaLocal(remote);
+        if(typeof showChapter === 'function') showChapter(remoteCh, remoteScroll);
+        return;
+      }
+    }
+
+    // Nếu remote mới hơn hoặc có tiến độ chương cao hơn
+    if(!local || (remote.updatedAt || 0) > (local.updatedAt || 0) || (remote.chapter || 0) > (local.chapter || 0)){
+      if(typeof remote.cover === 'string' && remote.cover.startsWith('data:')){
+        const blob = await dataUrlToBlob(remote.cover);
+        if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(remote.id, blob);
+        remote.cover = blob || remote.cover;
+      }
+      if(!remote.cover && (local?.cover || coverRefs[remote.id])) remote.cover = local?.cover || coverRefs[remote.id];
+      if(!remote.cover) remote.cover = getCloudCoverUrl(remote.id);
+      await idbPutMetaLocal(remote);
+      if(typeof refresh === 'function') refresh();
+      if(!(await dbGetFile(remote.id))){
+        const blob = await cloudGetFile(remote.id);
+        if(blob) await idbPutFileLocal(remote.id, blob);
+      }
+    }
+  }catch(e){
+    console.warn('Realtime change error:', e);
+  }
+}
+
 syncWithCloud();
-addEventListener('online', () => syncWithCloud());
+initRealtimeSync();
+addEventListener('online', () => { syncWithCloud(); initRealtimeSync(); });
 addEventListener('focus', () => {
   if(Date.now() - lastSyncAt > 3000) syncWithCloud();
 });
 document.addEventListener('visibilitychange', () => {
   if(!document.hidden && Date.now() - lastSyncAt > 3000) syncWithCloud();
 });
+// shortcut: dùng polling 45s làm heartbeat dự phòng vì đã có Supabase Realtime
 setInterval(() => {
   if(!document.hidden) syncWithCloud();
-}, 15000);
+}, 45000);

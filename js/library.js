@@ -10,8 +10,7 @@ async function ensureCover(b){
   try{
     const blob = await dbGetFile(b.id);
     if(!blob) return null;
-    await loadJSZip();
-    const info = await parseEpub(await JSZip.loadAsync(blob));
+    const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
     if(info.cover){
       b.cover = info.cover;
       await dbPutMeta(b).catch(()=>{});
@@ -32,8 +31,7 @@ async function backfillMissingCovers(){
         if(blob) await idbPutFileLocal(b.id, blob);
       }
       if(!blob) continue;
-      await loadJSZip();
-      const info = await parseEpub(await JSZip.loadAsync(blob));
+      const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
       let dirty = false;
       if(info.cover){
         b.cover = info.cover;
@@ -136,7 +134,9 @@ function renderLib(){
     }
     const name = b.name || 'Không tên';
     const ch = b.chapter || 0;
-    const cv = coverUrls[b.id] ? `<img src="${coverUrls[b.id]}" alt="">` : esc([...name][0]?.toUpperCase()||'?');
+    const cv = coverUrls[b.id] ?
+      `<img class="lazy-cov" data-src="${coverUrls[b.id]}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
+      : esc([...name][0]?.toUpperCase()||'?');
     const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
     const isDone = b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name));
     const isSel = selectMode && selectedIds.has(b.id);
@@ -150,12 +150,93 @@ function renderLib(){
         <div class="meta"><span class="badge ${isDone?'done':'doing'}" data-act="toggle-status" title="Nhấn để đổi tình trạng sách">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
-      ${delBtn}</div>`;
+      ${delBtn}
+      <button class="swipe-del" data-act="del" aria-label="Xóa">${ic('x')}<span>Xóa</span></button>
+    </div>`;
   }).join('');
+  initCoverObserver();
 }
+
+// Lazy loading bìa sách với IntersectionObserver
+let coverObserver = null;
+function initCoverObserver(){
+  if(!('IntersectionObserver' in window)){
+    document.querySelectorAll('img.lazy-cov').forEach(img => {
+      if(img.dataset.src){ img.src = img.dataset.src; img.classList.remove('lazy-cov'); }
+    });
+    return;
+  }
+  if(coverObserver) coverObserver.disconnect();
+  coverObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if(entry.isIntersecting){
+        const img = entry.target;
+        if(img.dataset.src){
+          img.src = img.dataset.src;
+          img.classList.remove('lazy-cov');
+          coverObserver.unobserve(img);
+        }
+      }
+    });
+  }, { rootMargin: '200px 0px' });
+  document.querySelectorAll('img.lazy-cov').forEach(img => coverObserver.observe(img));
+}
+
+// Vuốt trái trên sách để hiển thị nút xóa (Swipe to delete)
+let swipeRow = null, swipeX = 0, swipeY = 0, activeSwiped = null;
+
+$('list').addEventListener('touchstart', e => {
+  if(selectMode) return;
+  const row = e.target.closest('.book');
+  if(!row || e.target.closest('button, .badge')) return;
+  if(activeSwiped && activeSwiped !== row){
+    activeSwiped.style.transform = '';
+    activeSwiped.classList.remove('swiped');
+    activeSwiped = null;
+  }
+  swipeRow = row;
+  swipeX = e.touches[0].clientX;
+  swipeY = e.touches[0].clientY;
+}, { passive: true });
+
+$('list').addEventListener('touchmove', e => {
+  if(!swipeRow) return;
+  const dx = e.touches[0].clientX - swipeX;
+  const dy = e.touches[0].clientY - swipeY;
+  if(Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10){
+    swipeRow = null;
+    return;
+  }
+  if(dx < 0 && dx > -110){
+    swipeRow.style.transform = `translateX(${dx}px)`;
+  }
+}, { passive: true });
+
+$('list').addEventListener('touchend', e => {
+  if(!swipeRow) return;
+  const row = swipeRow;
+  swipeRow = null;
+  const dx = e.changedTouches[0].clientX - swipeX;
+  if(dx < -55){
+    row.style.transform = 'translateX(-70px)';
+    row.classList.add('swiped');
+    activeSwiped = row;
+  } else {
+    row.style.transform = '';
+    row.classList.remove('swiped');
+    if(activeSwiped === row) activeSwiped = null;
+  }
+}, { passive: true });
+
 $('list').addEventListener('click', async e=>{
   const row=e.target.closest('.book'); if(!row) return;
   const id=row.dataset.id, act=e.target.closest('[data-act]')?.dataset.act;
+  if(activeSwiped && activeSwiped === row && !act){
+    activeSwiped.style.transform = '';
+    activeSwiped.classList.remove('swiped');
+    activeSwiped = null;
+    return;
+  }
   if(selectMode){
     if(selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
     renderLib();
@@ -236,9 +317,10 @@ async function deterministicBookId(name, size){
 
 // Thêm sách
 async function addBlob(blob, fname, prog={}){
-  await loadJSZip();
-  let zip, info;
-  try{ zip = await JSZip.loadAsync(blob); info = await parseEpub(zip); }
+  let info;
+  try{
+    info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
+  }
   catch(e){ throw new Error(`"${fname}" không phải EPUB hợp lệ (${e.message})`); }
   const name = info.title || fname.replace(/\.epub$/i,'');
   const existing = (await dbAll()).find(b => b.name === name && b.size === blob.size);
@@ -281,4 +363,23 @@ async function addUrl(url,label){
   busy(false); refresh();
 }
 $('addLink').onclick=()=>{ const u=prompt('Dán link file .epub'); if(u) addUrl(u.trim(),'book.epub'); };
+
+// Trạng thái mạng thông minh (Network Status Pill)
+function updateNetStatus(){
+  const pill = $('netPill');
+  if(!pill) return;
+  if(!navigator.onLine){
+    pill.textContent = 'Chế độ đọc Offline';
+    pill.className = 'net-pill';
+    pill.classList.remove('hidden');
+  } else {
+    pill.textContent = 'Đã kết nối lại';
+    pill.className = 'net-pill online';
+    pill.classList.remove('hidden');
+    setTimeout(() => { if(navigator.onLine) pill.classList.add('hidden'); }, 2200);
+  }
+}
+window.addEventListener('online', updateNetStatus);
+window.addEventListener('offline', updateNetStatus);
+if(!navigator.onLine) updateNetStatus();
 
