@@ -118,8 +118,9 @@ async function parseEpub(zip){
     .filter(m=>m && /html|xml/.test(m.type) && !/\bnav\b/.test(m.props));
   if(!spine.length) throw new Error('EPUB không có chương nào');
 
-  // TOC: nav.xhtml (EPUB3) hoặc toc.ncx (EPUB2) → map href → tên chương
+  // TOC: nav.xhtml (EPUB3) hoặc toc.ncx (EPUB2) → map href → tên chương & danh sách tocItems (hỗ trợ phân đoạn anchor #id)
   const titles = {};
+  const tocItems = [];
   try{
     const nav = Object.values(man).find(m=>/\bnav\b/.test(m.props));
     const ncxId = spineEl?.getAttribute('toc');
@@ -128,22 +129,30 @@ async function parseEpub(zip){
       const d = xml(await zget(zip,nav.href).async('string'),'text/html');
       const n = d.querySelector('nav[epub\\:type="toc"], nav') ;
       n?.querySelectorAll('a[href]').forEach(a=>{
-        const k=resolve(nav.href,a.getAttribute('href'));
-        if(!(k in titles)){
-          const raw = a.textContent.trim().replace(/\s+/g,' ');
-          titles[k] = typeof cleanChapterTitle === 'function' ? cleanChapterTitle(raw) : raw;
+        const rawHref = a.getAttribute('href') || '';
+        const [relPath, anchor] = rawHref.split('#');
+        const k = resolve(nav.href, relPath);
+        const raw = a.textContent.trim().replace(/\s+/g,' ');
+        const t = typeof cleanChapterTitle === 'function' ? cleanChapterTitle(raw) : raw;
+        if(t && k){
+          if(!(k in titles)) titles[k] = t;
+          tocItems.push({ href: k, anchor: anchor || '', title: t });
         }
       });
     }
-    if(!Object.keys(titles).length && ncx && zget(zip,ncx.href)){
+    if(!tocItems.length && ncx && zget(zip,ncx.href)){
       const d = xml(await zget(zip,ncx.href).async('string'));
       tags(d,'navPoint').forEach(p=>{
         const c = tags(p,'content')[0], t = tags(p,'text')[0];
         if(c&&t){
-          const k=resolve(ncx.href,c.getAttribute('src')||'');
-          if(!(k in titles)){
-            const raw = t.textContent.trim().replace(/\s+/g,' ');
-            titles[k] = typeof cleanChapterTitle === 'function' ? cleanChapterTitle(raw) : raw;
+          const rawSrc = c.getAttribute('src') || '';
+          const [relPath, anchor] = rawSrc.split('#');
+          const k = resolve(ncx.href, relPath);
+          const raw = t.textContent.trim().replace(/\s+/g,' ');
+          const title = typeof cleanChapterTitle === 'function' ? cleanChapterTitle(raw) : raw;
+          if(title && k){
+            if(!(k in titles)) titles[k] = title;
+            tocItems.push({ href: k, anchor: anchor || '', title });
           }
         }
       });
@@ -202,7 +211,26 @@ async function parseEpub(zip){
     startIdx++;
   }
   const readingSpine = spine.slice(startIdx);
-  const chapterList = readingSpine.map((m,i)=>({href:m.href, title:(typeof cleanChapterTitle === 'function' ? cleanChapterTitle(titles[m.href]) : titles[m.href])||('Chương '+(i+1))}));
+  const spineHrefs = new Set(readingSpine.map(m => m.href));
+
+  // Lọc tocItems: chỉ lấy các mục thuộc readingSpine (loại trừ trang bìa/mục lục đầu sách)
+  let cleanToc = tocItems.filter(item => spineHrefs.has(item.href));
+  while(cleanToc.length > 0 && /^(cover|bìa|trang bìa|ảnh bìa|title page|thông tin|information|table of contents|mục lục|giới thiệu)$/i.test(cleanToc[0].title.trim())){
+    cleanToc.shift();
+  }
+
+  // Ưu tiên cleanToc nếu có phân đoạn anchor (#id) hoặc số chương chi tiết hơn readingSpine
+  const hasAnchors = cleanToc.some(it => it.anchor);
+  let chapterList = [];
+  if(cleanToc.length && (hasAnchors || cleanToc.length >= readingSpine.length)){
+    chapterList = cleanToc;
+  } else {
+    chapterList = readingSpine.map((m,i)=>({
+      href: m.href,
+      anchor: '',
+      title: (typeof cleanChapterTitle === 'function' ? cleanChapterTitle(titles[m.href]) : titles[m.href]) || ('Chương ' + (i + 1))
+    }));
+  }
 
   // tiêu đề + ảnh bìa (hỗ trợ cả meta cover, cover-image, guide, trang bìa đầu tiên và tên file chứa cover)
   const title = tags(opf,'title')[0]?.textContent.trim() || '';

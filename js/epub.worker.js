@@ -105,22 +105,28 @@ self.onmessage = async (e) => {
       .map(r => man[r.attrs['idref']])
       .filter(m => m && /html|xml/i.test(m.type) && !/\bnav\b/i.test(m.props));
 
-    // TOC titles
+    // TOC titles & tocItems (hỗ trợ phân đoạn anchor #id)
     const titles = {};
+    const tocItems = [];
     try {
       const navItem = Object.values(man).find(m => /\bnav\b/i.test(m.props));
       if (navItem && zgetFile(zip, navItem.href)) {
         const navHtml = await zgetFile(zip, navItem.href).async('string');
         const anchors = extractXmlTags(navHtml, 'a');
         for (const a of anchors) {
-          const href = a.attrs['href'];
-          if (href) {
-            const k = resolvePath(navItem.href, href);
-            if (!titles[k] && a.text) titles[k] = cleanChapterTitle(a.text.replace(/\s+/g, ' '));
+          const rawHref = a.attrs['href'];
+          if (rawHref) {
+            const [relPath, anchor] = rawHref.split('#');
+            const k = resolvePath(navItem.href, relPath);
+            const t = cleanChapterTitle(a.text.replace(/\s+/g, ' '));
+            if (t && k) {
+              if (!titles[k]) titles[k] = t;
+              tocItems.push({ href: k, anchor: anchor || '', title: t });
+            }
           }
         }
       }
-      if (!Object.keys(titles).length) {
+      if (!tocItems.length) {
         const ncxItem = Object.values(man).find(m => /ncx/i.test(m.type));
         if (ncxItem && zgetFile(zip, ncxItem.href)) {
           const ncxXml = await zgetFile(zip, ncxItem.href).async('string');
@@ -129,8 +135,14 @@ self.onmessage = async (e) => {
             const c = extractXmlTags(np.inner, 'content')[0];
             const t = extractXmlTags(np.inner, 'text')[0];
             if (c && t) {
-              const k = resolvePath(ncxItem.href, c.attrs['src'] || '');
-              if (!titles[k]) titles[k] = cleanChapterTitle(t.text.replace(/\s+/g, ' '));
+              const rawSrc = c.attrs['src'] || '';
+              const [relPath, anchor] = rawSrc.split('#');
+              const k = resolvePath(ncxItem.href, relPath);
+              const title = cleanChapterTitle(t.text.replace(/\s+/g, ' '));
+              if (title && k) {
+                if (!titles[k]) titles[k] = title;
+                tocItems.push({ href: k, anchor: anchor || '', title });
+              }
             }
           }
         }
@@ -150,10 +162,25 @@ self.onmessage = async (e) => {
       }
     }
 
-    const chapterList = spine.slice(startIdx).map((m, i) => ({
-      href: m.href,
-      title: cleanChapterTitle(titles[m.href]) || ('Chương ' + (i + 1))
-    }));
+    const readingSpine = spine.slice(startIdx);
+    const spineHrefs = new Set(readingSpine.map(m => m.href));
+
+    let cleanToc = tocItems.filter(item => spineHrefs.has(item.href));
+    while(cleanToc.length > 0 && /^(cover|bìa|trang bìa|ảnh bìa|title page|thông tin|information|table of contents|mục lục|giới thiệu)$/i.test(cleanToc[0].title.trim())){
+      cleanToc.shift();
+    }
+
+    const hasAnchors = cleanToc.some(it => it.anchor);
+    let chapterList = [];
+    if (cleanToc.length && (hasAnchors || cleanToc.length >= readingSpine.length)) {
+      chapterList = cleanToc;
+    } else {
+      chapterList = readingSpine.map((m, i) => ({
+        href: m.href,
+        anchor: '',
+        title: cleanChapterTitle(titles[m.href]) || ('Chương ' + (i + 1))
+      }));
+    }
 
     // Tiêu đề sách
     const titleTags = extractXmlTags(opfXml, 'title');

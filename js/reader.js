@@ -75,20 +75,21 @@ async function openBook(id, speak){
     if(typeof dbGetToc === 'function'){
       chapters = await dbGetToc(id);
     }
-    if(!chapters || !chapters.length){
-      const info = await parseEpub(zip);
+    const info = await parseEpub(zip);
+    // Tự động nâng cấp TOC nếu phiên bản cũ lưu thiếu phân đoạn anchor hoặc ít chương hơn
+    if(!chapters || !chapters.length || (!chapters.some(c => c.anchor) && info.chapters.some(c => c.anchor)) || info.chapters.length > chapters.length){
       chapters = info.chapters;
       if(typeof idbPutTocLocal === 'function') await idbPutTocLocal(id, chapters);
-      if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
-        meta.cover = info.cover;
-        coverRefs[id] = info.cover;
-        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
-      }
       if(meta.total !== chapters.length){
         meta.total = chapters.length;
         if(meta.chapter >= meta.total) meta.chapter = Math.max(0, meta.total - 1);
         await idbPutMetaLocal(meta).catch(()=>{});
       }
+    }
+    if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
+      meta.cover = info.cover;
+      coverRefs[id] = info.cover;
+      if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
     }
     R = { meta, zip, chapters, idx: Math.min(meta.chapter || 0, chapters.length - 1) };
   }catch(e){ busy(false); return toast('Không mở được sách: '+e.message, 4000); }
@@ -113,6 +114,28 @@ async function precacheChapter(idx){
     const raw = await f.async('string');
     const doc = new DOMParser().parseFromString(raw, 'text/html');
     const body = doc.body;
+
+    // Phân đoạn chương theo anchor nếu file chứa nhiều chương
+    if(ch.anchor){
+      const startEl = doc.getElementById(ch.anchor) || doc.querySelector(`[id="${ch.anchor}"], [name="${ch.anchor}"]`);
+      if(startEl){
+        let endEl = null;
+        const nextCh = R.chapters[idx + 1];
+        if(nextCh && nextCh.href === ch.href && nextCh.anchor){
+          endEl = doc.getElementById(nextCh.anchor) || doc.querySelector(`[id="${nextCh.anchor}"], [name="${nextCh.anchor}"]`);
+        }
+        try{
+          const range = doc.createRange();
+          range.setStartBefore(startEl);
+          if(endEl) range.setEndBefore(endEl);
+          else range.setEndAfter(body.lastChild || body);
+          const frag = range.cloneContents();
+          body.innerHTML = '';
+          body.appendChild(frag);
+        }catch(err){}
+      }
+    }
+
     body.querySelectorAll('script,style,link,meta,iframe,object,embed,form,title').forEach(n => n.remove());
     for(const s of body.querySelectorAll('svg')){
       const im = s.querySelector('image'); const h = im && (im.getAttribute('href') || im.getAttribute('xlink:href'));
@@ -153,7 +176,16 @@ async function precacheChapter(idx){
         }
         if(cleanTitle && rawTxt.startsWith(cleanTitle)){
           const remain = rawTxt.slice(cleanTitle.length).trim();
-          if(remain.length > 20){ el.textContent = remain; break; }
+          if(remain.length > 20){
+            if(/^H[1-6]$/i.test(el.tagName)){
+              const p = doc.createElement('p');
+              p.textContent = remain;
+              el.replaceWith(p);
+            } else {
+              el.textContent = remain;
+            }
+            break;
+          }
         }
         if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
       }
@@ -193,6 +225,34 @@ async function showChapter(i, scroll=0){
 
       let doc=new DOMParser().parseFromString(raw,'text/html');
       const body=doc.body;
+
+      // Phân đoạn chương theo anchor nếu file chứa nhiều chương
+      if(ch.anchor){
+        const startEl = doc.getElementById(ch.anchor) || doc.querySelector(`[id="${ch.anchor}"], [name="${ch.anchor}"]`);
+        if(startEl){
+          if(/^H[1-6]$/i.test(startEl.tagName)){
+            const hText = cleanChapterTitle(startEl.textContent.trim().replace(/\s+/g, ' '));
+            if(hText && hText.length >= 3 && hText.length <= 100){
+              ch.title = hText;
+            }
+          }
+          let endEl = null;
+          const nextCh = R.chapters[i + 1];
+          if(nextCh && nextCh.href === ch.href && nextCh.anchor){
+            endEl = doc.getElementById(nextCh.anchor) || doc.querySelector(`[id="${nextCh.anchor}"], [name="${nextCh.anchor}"]`);
+          }
+          try{
+            const range = doc.createRange();
+            range.setStartBefore(startEl);
+            if(endEl) range.setEndBefore(endEl);
+            else range.setEndAfter(body.lastChild || body);
+            const frag = range.cloneContents();
+            body.innerHTML = '';
+            body.appendChild(frag);
+          }catch(err){}
+        }
+      }
+
       body.querySelectorAll('script,style,link,meta,iframe,object,embed,form,title').forEach(n=>n.remove());
 
       for(const s of body.querySelectorAll('svg')){
@@ -239,7 +299,16 @@ async function showChapter(i, scroll=0){
           }
           if(cleanTitle && rawTxt.startsWith(cleanTitle)){
             const remain = rawTxt.slice(cleanTitle.length).trim();
-            if(remain.length > 20){ el.textContent = remain; break; }
+            if(remain.length > 20){
+              if(/^H[1-6]$/i.test(el.tagName)){
+                const p = doc.createElement('p');
+                p.textContent = remain;
+                el.replaceWith(p);
+              } else {
+                el.textContent = remain;
+              }
+              break;
+            }
           }
           if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
         }
