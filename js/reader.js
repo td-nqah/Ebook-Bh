@@ -314,12 +314,12 @@ $('back').onclick=async()=>{
   for(const c of chapterCache.values()) c.imgUrls?.forEach(URL.revokeObjectURL);
   chapterCache.clear();
   if(R){ R.zip=null; R=null; }
-  $('reader').classList.add('hidden'); $('lib').classList.remove('hidden'); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden'); refresh();
+  $('reader').classList.add('hidden'); $('lib').classList.remove('hidden'); closeDD(); $('menu').classList.add('hidden'); refresh();
 };
 $('prev').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx-1); };
 $('next').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx+1); };
 function setMin(m){
-  $('rtop')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden');
+  $('rtop')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
 }
 if($('fold')) $('fold').onclick=()=>setMin(true);
@@ -386,7 +386,7 @@ function openDD(){
   renderDDVirtual();
 }
 const closeDD=()=>$('dd').classList.add('hidden');
-$('sel').onclick=e=>{ e.stopPropagation(); $('dd').classList.contains('hidden')?openDD():closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden'); };
+$('sel').onclick=e=>{ e.stopPropagation(); $('dd').classList.contains('hidden')?openDD():closeDD(); $('menu').classList.add('hidden'); };
 $('cq').addEventListener('input',debounce(openDD,150));
 $('cPaste').onclick=async()=>{ try{ $('cq').value=await navigator.clipboard.readText(); openDD(); }catch(e){ toast('Không đọc được clipboard'); } };
 $('dd').addEventListener('click',e=>{
@@ -397,49 +397,39 @@ $('dd').addEventListener('scroll', () => {
   if(!$('dd').classList.contains('hidden') && ddItems.length) renderDDVirtual();
 }, { passive: true });
 document.addEventListener('click',e=>{
-  if(!e.target.closest('#dd,#menu,#more,#mdd')){ closeDD(); $('menu').classList.add('hidden'); $('mdd').classList.add('hidden'); }
+  if(!e.target.closest('#dd,#menu,#more')){ closeDD(); $('menu').classList.add('hidden'); }
 });
 
 // Menu ba chấm: cỡ chữ, giãn dòng, font, giọng đọc
-let mddKind='';
-function openMenuDD(kind){
-  const mdd=$('mdd');
-  if(!mdd.classList.contains('hidden') && mddKind===kind){
-    mdd.classList.add('hidden');
+function toggleSubList(kind){
+  const box = $(kind === 'ff' ? 'ffList' : 'voiceList');
+  const other = $(kind === 'ff' ? 'voiceList' : 'ffList');
+  other.classList.add('hidden');
+  if(!box.classList.contains('hidden')){
+    box.classList.add('hidden');
     return;
   }
-  mddKind=kind;
-  closeDD();
-  $('menu').classList.add('hidden');
-  if(kind==='voice') loadVoices();
-  const items=kind==='ff'?FONTS:VOICES;
-  const curVal=kind==='ff'?(S.ff||FONTS[0].v):(S.voice||'');
-  const title=kind==='ff'?'Chọn Font chữ':'Chọn Giọng đọc';
-
-  let listHtml=items.map((it,i)=>{
-    const cur=it.v===curVal;
-    return `<div class="it${cur?' cur':''}" data-i="${i}"><span class="ck">${cur?ic('check'):''}</span><span>${esc(it.t)}</span></div>`;
+  if(kind === 'voice') loadVoices();
+  const items = kind === 'ff' ? FONTS : VOICES;
+  const curVal = kind === 'ff' ? (S.ff || FONTS[0].v) : (S.voice || '');
+  let html = items.map((it, i) => {
+    const cur = it.v === curVal;
+    return `<div class="it${cur ? ' cur' : ''}" data-i="${i}"><span class="ck">${cur ? ic('check') : ''}</span><span>${esc(it.t)}</span></div>`;
   }).join('');
-
-  if(kind==='voice' && items.length<=1){
-    listHtml+=`<div class="dd-hint">Thiết bị hiện chỉ có giọng đọc mặc định. Bạn có thể cài thêm giọng tiếng Việt trong Cài đặt hệ thống của máy.</div>`;
+  if(kind === 'voice' && items.length <= 1){
+    html += `<div class="none">(Chỉ có giọng mặc định. Cài thêm giọng tiếng Việt trong Cài đặt máy.)</div>`;
   }
-
-  mdd.innerHTML=`<div class="dd-head"><span>${title}</span><button type="button" id="mddClose" aria-label="Đóng">${ic('x')}</button></div>`+listHtml;
-  mdd.classList.remove('hidden');
-
-  $('mddClose').onclick=e=>{
-    e.stopPropagation();
-    mdd.classList.add('hidden');
-  };
-
-  const curEl=mdd.querySelector('.cur');
-  if(curEl) mdd.scrollTop=curEl.offsetTop-mdd.clientHeight/3;
+  box.innerHTML = html;
+  box.classList.remove('hidden');
+  const curEl = box.querySelector('.cur');
+  if(curEl) box.scrollTop = curEl.offsetTop - box.clientHeight / 3;
 }
+
 $('more').onclick=e=>{
   e.stopPropagation();
   closeDD();
-  $('mdd').classList.add('hidden');
+  $('ffList').classList.add('hidden');
+  $('voiceList').classList.add('hidden');
   $('menu').classList.toggle('hidden');
 };
 $('menu').addEventListener('click',e=>{
@@ -449,25 +439,24 @@ $('menu').addEventListener('click',e=>{
   else S.lh=Math.max(1.3,Math.min(2.6,Math.round((S.lh+d*0.1)*10)/10));
   applySet();
 });
-$('ffBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('ff'); };
-$('voiceBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('voice'); };
-$('mdd').addEventListener('click',e=>{
-  if(e.target.closest('#mddClose')) return;
-  const it=e.target.closest('.it');
-  if(!it) return;
-  const picked=(mddKind==='ff'?FONTS:VOICES)[+it.dataset.i];
-  if(!picked) return;
-  if(mddKind==='ff'){
-    S.ff=picked.v;
-    applySet();
-    toast('Đã chọn font: ' + picked.t, 1200);
-  } else {
-    S.voice=picked.v;
-    applySet();
-    if(speaking){ stopTTS(); startTTS(); }
-    toast('Đã chọn giọng: ' + picked.t, 1200);
-  }
-  $('mdd').classList.add('hidden');
+$('ffBtn').onclick=e=>{ e.stopPropagation(); toggleSubList('ff'); };
+$('voiceBtn').onclick=e=>{ e.stopPropagation(); toggleSubList('voice'); };
+
+$('ffList').addEventListener('click',e=>{
+  const it=e.target.closest('.it'); if(!it) return;
+  const picked=FONTS[+it.dataset.i]; if(!picked) return;
+  S.ff=picked.v; applySet();
+  $('ffList').classList.add('hidden');
+  toast('Đã chọn font: ' + picked.t, 1200);
+});
+
+$('voiceList').addEventListener('click',e=>{
+  const it=e.target.closest('.it'); if(!it) return;
+  const picked=VOICES[+it.dataset.i]; if(!picked) return;
+  S.voice=picked.v; applySet();
+  if(speaking){ stopTTS(); startTTS(); }
+  $('voiceList').classList.add('hidden');
+  toast('Đã chọn giọng: ' + picked.t, 1200);
 });
 if($('trans')) $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 
