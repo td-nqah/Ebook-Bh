@@ -113,7 +113,7 @@ function renderLib(){
   if(tab!=='shelf'){
     if(selectMode) exitSelectMode();
     if(statEl) statEl.classList.add('hidden');
-    const n={create:['edit','Tạo EPUB'],store:['lib','Thư viện'],notes:['file','Ghi chú']}[tab];
+    const n={store:['lib','Thư viện'],notes:['file','Ghi chú']}[tab] || ['lib',''];
     list.innerHTML=`<div class="empty">${ic(n[0])}<div><b style="color:var(--text)">${n[1]}</b><br>Tính năng sẽ được bổ sung sau.</div></div>`;
     return;
   }
