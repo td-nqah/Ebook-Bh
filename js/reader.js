@@ -102,19 +102,6 @@ async function openBook(id, speak){
   if(speak) startTTS();
 }
 
-function cleanChapterTitle(t){
-  if(!t) return '';
-  t = t.trim();
-  if(t.length <= 80) return t;
-  const mNum = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Chapter)\s+\d+[^0-9]*?\d+)(?=[A-ZÀ-Ỹ][a-zà-ỹ])/u);
-  if(mNum && mNum[1].length <= 80) return mNum[1].trim();
-  const mQuote = t.match(/^(.*?[^:.]*)(?=[:.]\s*[“"])/);
-  if(mQuote && mQuote[1].length <= 80) return mQuote[1].trim();
-  const mDot = t.match(/^(.*?[^.]*?\.)\s+/);
-  if(mDot && mDot[1].length <= 80) return mDot[1].trim();
-  return t;
-}
-
 // Precache chương kế tiếp để chuyển chương không độ trễ
 // shortcut: cache tối đa 4 chương để tiết kiệm RAM, giải phóng ngay khi vượt quá
 async function precacheChapter(idx){
@@ -151,23 +138,24 @@ async function precacheChapter(idx){
     const chNorm = norm(cleanTitle);
     const origNorm = norm(ch.title);
     if(chNorm || origNorm){
-      const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 4);
+      const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 5);
       for(const el of headNodes){
         if(el.querySelectorAll('p,div,table').length > 0) continue;
         const rawTxt = el.textContent.trim();
         const txtNorm = norm(rawTxt);
         if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
           el.remove();
-          break;
+          continue;
         }
-        if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))){
+        if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm))){
           el.remove();
-          break;
+          continue;
         }
         if(cleanTitle && rawTxt.startsWith(cleanTitle)){
           const remain = rawTxt.slice(cleanTitle.length).trim();
           if(remain.length > 20){ el.textContent = remain; break; }
         }
+        if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
       }
     }
     if(chapterCache.size >= 4){
@@ -236,23 +224,24 @@ async function showChapter(i, scroll=0){
       const chNorm = norm(cleanTitle);
       const origNorm = norm(ch.title);
       if(chNorm || origNorm){
-        const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 4);
+        const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 5);
         for(const el of headNodes){
           if(el.querySelectorAll('p,div,table').length > 0) continue;
           const rawTxt = el.textContent.trim();
           const txtNorm = norm(rawTxt);
           if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
             el.remove();
-            break;
+            continue;
           }
-          if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))){
+          if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm))){
             el.remove();
-            break;
+            continue;
           }
           if(cleanTitle && rawTxt.startsWith(cleanTitle)){
             const remain = rawTxt.slice(cleanTitle.length).trim();
             if(remain.length > 20){ el.textContent = remain; break; }
           }
+          if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
         }
       }
       newHtml = body.innerHTML;

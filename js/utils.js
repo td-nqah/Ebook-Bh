@@ -45,3 +45,30 @@ function ago(t){
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const debounce = (f,ms) => { let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>f(...a),ms); }; };
 
+function cleanChapterTitle(t){
+  if(!t) return '';
+  t = t.trim().replace(/^[\s\r\n]+|[\s\r\n]+$/g, '');
+  if(t.includes('\n')) t = t.split('\n')[0].trim();
+
+  // 1. Số bị dính chữ hoa (VD: 'Chương 1369: Phần Viêm Cốc 2Bình tĩnh...')
+  const mNum = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap)\s+\d+[^0-9]*?\d+)(?=[A-ZÀ-Ỹ][a-zà-ỹ])/u);
+  if(mNum && mNum[1].length <= 80) return mNum[1].trim();
+
+  // 2. Dính dấu hai chấm/chấm theo sau bởi ngoặc kép/lời thoại (VD: 'Chương 5: Gặp lại: "Ngươi là ai?"')
+  const mQuote = t.match(/^(.*?[^:.\s]+)(?:\s*[:.]\s*[“"'].*)$/);
+  if(mQuote && mQuote[1].length <= 80 && mQuote[1].length >= 3) return mQuote[1].trim();
+
+  if(t.length <= 80) return t;
+
+  // 3. Có khoảng trắng kép hoặc tab phân cách với đoạn văn
+  const mSpace = t.match(/^(.*?)\s{2,}/);
+  if(mSpace && mSpace[1].length <= 80) return mSpace[1].trim();
+
+  // 4. Có dấu chấm câu phân cách
+  const mDot = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter)\s+\d+[^.]*?)\.\s+/u);
+  if(mDot && mDot[1].length <= 80) return mDot[1].trim();
+
+  // 5. Cắt ngắn an toàn nếu quá dài
+  return t.slice(0, 80).trim() + '...';
+}
+

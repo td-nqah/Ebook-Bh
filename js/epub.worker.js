@@ -6,6 +6,22 @@ try {
   // worker offline mà chưa cache jszip
 }
 
+function cleanChapterTitle(t){
+  if(!t) return '';
+  t = t.trim().replace(/^[\s\r\n]+|[\s\r\n]+$/g, '');
+  if(t.includes('\n')) t = t.split('\n')[0].trim();
+  const mNum = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap)\s+\d+[^0-9]*?\d+)(?=[A-ZÀ-Ỹ][a-zà-ỹ])/u);
+  if(mNum && mNum[1].length <= 80) return mNum[1].trim();
+  const mQuote = t.match(/^(.*?[^:.\s]+)(?:\s*[:.]\s*[“"'].*)$/);
+  if(mQuote && mQuote[1].length <= 80 && mQuote[1].length >= 3) return mQuote[1].trim();
+  if(t.length <= 80) return t;
+  const mSpace = t.match(/^(.*?)\s{2,}/);
+  if(mSpace && mSpace[1].length <= 80) return mSpace[1].trim();
+  const mDot = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter)\s+\d+[^.]*?)\.\s+/u);
+  if(mDot && mDot[1].length <= 80) return mDot[1].trim();
+  return t.slice(0, 80).trim() + '...';
+}
+
 function resolvePath(base, rel) {
   rel = (rel || '').split('#')[0];
   try { rel = decodeURIComponent(rel); } catch(e){}
@@ -92,7 +108,7 @@ self.onmessage = async (e) => {
           const href = a.attrs['href'];
           if (href) {
             const k = resolvePath(navItem.href, href);
-            if (!titles[k] && a.text) titles[k] = a.text.replace(/\s+/g, ' ');
+            if (!titles[k] && a.text) titles[k] = cleanChapterTitle(a.text.replace(/\s+/g, ' '));
           }
         }
       }
@@ -106,7 +122,7 @@ self.onmessage = async (e) => {
             const t = extractXmlTags(np.inner, 'text')[0];
             if (c && t) {
               const k = resolvePath(ncxItem.href, c.attrs['src'] || '');
-              if (!titles[k]) titles[k] = t.text.replace(/\s+/g, ' ');
+              if (!titles[k]) titles[k] = cleanChapterTitle(t.text.replace(/\s+/g, ' '));
             }
           }
         }
@@ -128,7 +144,7 @@ self.onmessage = async (e) => {
 
     const chapterList = spine.slice(startIdx).map((m, i) => ({
       href: m.href,
-      title: titles[m.href] || ('Chương ' + (i + 1))
+      title: cleanChapterTitle(titles[m.href]) || ('Chương ' + (i + 1))
     }));
 
     // Tiêu đề sách

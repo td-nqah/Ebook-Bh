@@ -127,13 +127,25 @@ async function parseEpub(zip){
     if(nav && zget(zip,nav.href)){
       const d = xml(await zget(zip,nav.href).async('string'),'text/html');
       const n = d.querySelector('nav[epub\\:type="toc"], nav') ;
-      n?.querySelectorAll('a[href]').forEach(a=>{ const k=resolve(nav.href,a.getAttribute('href')); if(!(k in titles)) titles[k]=a.textContent.trim().replace(/\s+/g,' '); });
+      n?.querySelectorAll('a[href]').forEach(a=>{
+        const k=resolve(nav.href,a.getAttribute('href'));
+        if(!(k in titles)){
+          const raw = a.textContent.trim().replace(/\s+/g,' ');
+          titles[k] = typeof cleanChapterTitle === 'function' ? cleanChapterTitle(raw) : raw;
+        }
+      });
     }
     if(!Object.keys(titles).length && ncx && zget(zip,ncx.href)){
       const d = xml(await zget(zip,ncx.href).async('string'));
       tags(d,'navPoint').forEach(p=>{
         const c = tags(p,'content')[0], t = tags(p,'text')[0];
-        if(c&&t){ const k=resolve(ncx.href,c.getAttribute('src')||''); if(!(k in titles)) titles[k]=t.textContent.trim().replace(/\s+/g,' '); }
+        if(c&&t){
+          const k=resolve(ncx.href,c.getAttribute('src')||'');
+          if(!(k in titles)){
+            const raw = t.textContent.trim().replace(/\s+/g,' ');
+            titles[k] = typeof cleanChapterTitle === 'function' ? cleanChapterTitle(raw) : raw;
+          }
+        }
       });
     }
   }catch(e){ console.warn('TOC lỗi, dùng tên mặc định',e); }
@@ -190,7 +202,7 @@ async function parseEpub(zip){
     startIdx++;
   }
   const readingSpine = spine.slice(startIdx);
-  const chapterList = readingSpine.map((m,i)=>({href:m.href, title:titles[m.href]||('Chương '+(i+1))}));
+  const chapterList = readingSpine.map((m,i)=>({href:m.href, title:(typeof cleanChapterTitle === 'function' ? cleanChapterTitle(titles[m.href]) : titles[m.href])||('Chương '+(i+1))}));
 
   // tiêu đề + ảnh bìa (hỗ trợ cả meta cover, cover-image, guide, trang bìa đầu tiên và tên file chứa cover)
   const title = tags(opf,'title')[0]?.textContent.trim() || '';
