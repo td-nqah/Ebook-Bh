@@ -329,35 +329,10 @@ $('foldToggle').onclick=()=>{
 };
 $('rtop').classList.toggle('min',!!localStorage.getItem('xt-min'));
 
-// Dropdown chương với Virtual Scroll (chỉ render ~20 item trong tầm nhìn)
-let ddItems = [];
-const DD_ITEM_H = 44;
-
-function renderDDVirtual(){
-  const dd = $('dd');
-  if(!ddItems.length){
-    dd.innerHTML = '<div class="none">Không có chương phù hợp</div>';
-    return;
-  }
-  const sTop = dd.scrollTop, h = dd.clientHeight || 300;
-  const total = ddItems.length;
-  const start = Math.max(0, Math.floor(sTop / DD_ITEM_H) - 4);
-  const end = Math.min(total, Math.ceil((sTop + h) / DD_ITEM_H) + 4);
-  const topPad = start * DD_ITEM_H;
-  const botPad = (total - end) * DD_ITEM_H;
-
-  const slice = ddItems.slice(start, end);
-  const html = slice.map(([i, t]) => {
-    const isCur = i === R.idx;
-    return `<div class="it${isCur ? ' cur' : ''}" data-i="${i}" style="height:${DD_ITEM_H}px"><span class="ck">${isCur ? ic('check') : ''}</span><span>${esc(t)}</span></div>`;
-  }).join('');
-
-  dd.innerHTML = `<div style="height:${topPad}px"></div>${html}<div style="height:${botPad}px"></div>`;
-}
-
+// Dropdown chương tự động dãn cách đều, chống tràn và hiển thị hoàn hảo tiêu đề dài
 function openDD(){
   const kw = $('cq').value.trim().toLowerCase(), dd = $('dd');
-  ddItems = [];
+  const items = [];
   const numMatch = kw.match(/^\d+$/);
   const targetNum = numMatch ? parseInt(kw, 10) : null;
 
@@ -366,24 +341,33 @@ function openDD(){
     const tLower = cTitle.toLowerCase();
     const chNum = i + 1;
     if(!kw){
-      ddItems.push([i, cTitle]);
+      items.push([i, cTitle]);
     } else if(targetNum !== null){
       if(chNum === targetNum || tLower.includes(kw)){
-        if(chNum === targetNum) ddItems.unshift([i, cTitle]);
-        else ddItems.push([i, cTitle]);
+        if(chNum === targetNum) items.unshift([i, cTitle]);
+        else items.push([i, cTitle]);
       }
     } else if(tLower.includes(kw)){
-      ddItems.push([i, cTitle]);
+      items.push([i, cTitle]);
     }
   });
+
+  if(!items.length){
+    dd.innerHTML = '<div class="none">Không có chương phù hợp</div>';
+  } else {
+    dd.innerHTML = items.map(([i, t]) => {
+      const isCur = i === R.idx;
+      return `<div class="it${isCur ? ' cur' : ''}" data-i="${i}"><span class="ck">${isCur ? ic('check') : ''}</span><span class="ch-t">${esc(t)}</span></div>`;
+    }).join('');
+  }
+
   dd.classList.remove('hidden');
   if(!kw){
-    const curIdxInList = ddItems.findIndex(([i]) => i === R.idx);
-    if(curIdxInList >= 0) dd.scrollTop = Math.max(0, curIdxInList * DD_ITEM_H - (dd.clientHeight || 300) / 3);
+    const cur = dd.querySelector('.cur');
+    if(cur) dd.scrollTop = Math.max(0, cur.offsetTop - (dd.clientHeight / 2) + (cur.offsetHeight / 2));
   } else {
     dd.scrollTop = 0;
   }
-  renderDDVirtual();
 }
 const closeDD=()=>$('dd').classList.add('hidden');
 $('sel').onclick=e=>{ e.stopPropagation(); $('dd').classList.contains('hidden')?openDD():closeDD(); $('menu').classList.add('hidden'); };
@@ -393,9 +377,6 @@ $('dd').addEventListener('click',e=>{
   const it=e.target.closest('.it'); if(!it) return;
   closeDD(); showChapter(+it.dataset.i);
 });
-$('dd').addEventListener('scroll', () => {
-  if(!$('dd').classList.contains('hidden') && ddItems.length) renderDDVirtual();
-}, { passive: true });
 document.addEventListener('click',e=>{
   if(!e.target.closest('#dd,#menu,#more')){ closeDD(); $('menu').classList.add('hidden'); }
 });
