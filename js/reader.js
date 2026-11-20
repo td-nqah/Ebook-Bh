@@ -102,6 +102,19 @@ async function openBook(id, speak){
   if(speak) startTTS();
 }
 
+function cleanChapterTitle(t){
+  if(!t) return '';
+  t = t.trim();
+  if(t.length <= 80) return t;
+  const mNum = t.match(/^(.*?\b(?:Chương|Hồi|Quyển|Tiết|Chapter)\s+\d+[^0-9]*?\d+)(?=[A-ZÀ-Ỹ][a-zà-ỹ])/u);
+  if(mNum && mNum[1].length <= 80) return mNum[1].trim();
+  const mQuote = t.match(/^(.*?[^:.]*)(?=[:.]\s*[“"])/);
+  if(mQuote && mQuote[1].length <= 80) return mQuote[1].trim();
+  const mDot = t.match(/^(.*?[^.]*?\.)\s+/);
+  if(mDot && mDot[1].length <= 80) return mDot[1].trim();
+  return t;
+}
+
 // Precache chương kế tiếp để chuyển chương không độ trễ
 // shortcut: cache tối đa 4 chương để tiết kiệm RAM, giải phóng ngay khi vượt quá
 async function precacheChapter(idx){
@@ -134,17 +147,26 @@ async function precacheChapter(idx){
     }
     // Lọc tiêu đề trùng (chỉ xét thẻ tiêu đề hoặc p ngắn, không xóa thẻ div chứa nội dung)
     const norm = s => (s || '').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g, '').trim();
-    const chNorm = norm(ch.title);
-    if(chNorm){
+    const cleanTitle = cleanChapterTitle(ch.title) || ch.title;
+    const chNorm = norm(cleanTitle);
+    const origNorm = norm(ch.title);
+    if(chNorm || origNorm){
       const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 4);
       for(const el of headNodes){
         if(el.querySelectorAll('p,div,table').length > 0) continue;
         const rawTxt = el.textContent.trim();
-        if(rawTxt.length > 120) continue;
         const txtNorm = norm(rawTxt);
-        if(txtNorm && (txtNorm === chNorm || (txtNorm.length <= chNorm.length + 5 && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))))){
+        if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
           el.remove();
           break;
+        }
+        if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))){
+          el.remove();
+          break;
+        }
+        if(cleanTitle && rawTxt.startsWith(cleanTitle)){
+          const remain = rawTxt.slice(cleanTitle.length).trim();
+          if(remain.length > 20){ el.textContent = remain; break; }
         }
       }
     }
@@ -210,17 +232,26 @@ async function showChapter(i, scroll=0){
       // Lọc bỏ tiêu đề chương bị trùng nếu đầu nội dung body đã có sẵn tiêu đề
       // TUYỆT ĐỐI không xóa thẻ div hoặc thẻ chứa nhiều đoạn văn
       const norm = s => (s||'').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g,'').trim();
-      const chNorm = norm(ch.title);
-      if(chNorm){
+      const cleanTitle = cleanChapterTitle(ch.title) || ch.title;
+      const chNorm = norm(cleanTitle);
+      const origNorm = norm(ch.title);
+      if(chNorm || origNorm){
         const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 4);
         for(const el of headNodes){
           if(el.querySelectorAll('p,div,table').length > 0) continue;
           const rawTxt = el.textContent.trim();
-          if(rawTxt.length > 120) continue;
           const txtNorm = norm(rawTxt);
-          if(txtNorm && (txtNorm === chNorm || (txtNorm.length <= chNorm.length + 5 && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))))){
+          if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
             el.remove();
             break;
+          }
+          if(rawTxt.length <= 120 && txtNorm && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))){
+            el.remove();
+            break;
+          }
+          if(cleanTitle && rawTxt.startsWith(cleanTitle)){
+            const remain = rawTxt.slice(cleanTitle.length).trim();
+            if(remain.length > 20){ el.textContent = remain; break; }
           }
         }
       }
@@ -239,13 +270,14 @@ async function showChapter(i, scroll=0){
   imgUrls = newImgUrls;
 
   // Cập nhật DOM trong 1 frame duy nhất
-  $('ctitle').textContent = ch.title;
+  const cleanTitle = cleanChapterTitle(ch.title) || ch.title;
+  $('ctitle').textContent = cleanTitle;
   box.innerHTML = newHtml;
   sc.scrollTop = scroll;
   updProgress();
   saveProgress(true);
 
-  $('selText').textContent = ch.title;
+  $('selText').textContent = cleanTitle;
   $('prev').disabled = i === 0;
   $('next').disabled = i === R.chapters.length - 1;
   $('pch').textContent = `Chương ${fmtNum(i + 1)} / ${fmtNum(R.chapters.length)}`;
@@ -341,17 +373,18 @@ function openDD(){
   const targetNum = numMatch ? parseInt(kw, 10) : null;
 
   R.chapters.forEach((c, i) => {
-    const tLower = c.title.toLowerCase();
+    const cTitle = cleanChapterTitle(c.title) || c.title;
+    const tLower = cTitle.toLowerCase();
     const chNum = i + 1;
     if(!kw){
-      ddItems.push([i, c.title]);
+      ddItems.push([i, cTitle]);
     } else if(targetNum !== null){
       if(chNum === targetNum || tLower.includes(kw)){
-        if(chNum === targetNum) ddItems.unshift([i, c.title]);
-        else ddItems.push([i, c.title]);
+        if(chNum === targetNum) ddItems.unshift([i, cTitle]);
+        else ddItems.push([i, cTitle]);
       }
     } else if(tLower.includes(kw)){
-      ddItems.push([i, c.title]);
+      ddItems.push([i, cTitle]);
     }
   });
   dd.classList.remove('hidden');
@@ -384,36 +417,31 @@ function openMenuDD(kind){
   const mdd=$('mdd');
   if(!mdd.classList.contains('hidden') && mddKind===kind){
     mdd.classList.add('hidden');
-    $('menu').classList.remove('hidden');
     return;
   }
   mddKind=kind;
+  closeDD();
+  $('menu').classList.add('hidden');
   if(kind==='voice') loadVoices();
   const items=kind==='ff'?FONTS:VOICES;
   const curVal=kind==='ff'?(S.ff||FONTS[0].v):(S.voice||'');
-  const title=kind==='ff'?'Chọn font chữ':'Chọn giọng đọc';
+  const title=kind==='ff'?'Chọn Font chữ':'Chọn Giọng đọc';
 
   let listHtml=items.map((it,i)=>{
     const cur=it.v===curVal;
-    return `<div class="it${cur?' cur':''}" data-i="${i}"><span class="ck">${cur?ic('check'):''}</span><span class="lbl">${esc(it.t)}</span></div>`;
+    return `<div class="it${cur?' cur':''}" data-i="${i}"><span class="ck">${cur?ic('check'):''}</span><span>${esc(it.t)}</span></div>`;
   }).join('');
 
   if(kind==='voice' && items.length<=1){
-    listHtml+=`<div class="mdd-hint">Thiết bị hiện chỉ có giọng đọc mặc định. Bạn có thể cài thêm giọng tiếng Việt trong Cài đặt hệ thống của máy.</div>`;
+    listHtml+=`<div class="dd-hint">Thiết bị hiện chỉ có giọng đọc mặc định. Bạn có thể cài thêm giọng tiếng Việt trong Cài đặt hệ thống của máy.</div>`;
   }
 
-  mdd.innerHTML=`<div class="mdd-head">
-    <button type="button" class="mdd-back" id="mddBack">${ic('chevL')}<span>Quay lại</span></button>
-    <span class="mdd-title">${title}</span>
-  </div>`+listHtml;
-
-  $('menu').classList.add('hidden');
+  mdd.innerHTML=`<div class="dd-head"><span>${title}</span><button type="button" id="mddClose" aria-label="Đóng">${ic('x')}</button></div>`+listHtml;
   mdd.classList.remove('hidden');
 
-  $('mddBack').onclick=e=>{
+  $('mddClose').onclick=e=>{
     e.stopPropagation();
     mdd.classList.add('hidden');
-    $('menu').classList.remove('hidden');
   };
 
   const curEl=mdd.querySelector('.cur');
@@ -422,12 +450,8 @@ function openMenuDD(kind){
 $('more').onclick=e=>{
   e.stopPropagation();
   closeDD();
-  if(!$('mdd').classList.contains('hidden')){
-    $('mdd').classList.add('hidden');
-    $('menu').classList.add('hidden');
-  } else {
-    $('menu').classList.toggle('hidden');
-  }
+  $('mdd').classList.add('hidden');
+  $('menu').classList.toggle('hidden');
 };
 $('menu').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b || !b.dataset.k) return;
@@ -439,13 +463,22 @@ $('menu').addEventListener('click',e=>{
 $('ffBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('ff'); };
 $('voiceBtn').onclick=e=>{ e.stopPropagation(); openMenuDD('voice'); };
 $('mdd').addEventListener('click',e=>{
-  if(e.target.closest('#mddBack')) return;
-  const it=e.target.closest('.it'); if(!it) return;
-  const picked=(mddKind==='ff'?FONTS:VOICES)[+it.dataset.i]; if(!picked) return;
-  if(mddKind==='ff'){ S.ff=picked.v; applySet(); }
-  else { S.voice=picked.v; applySet(); if(speaking){ stopTTS(); startTTS(); } }
+  if(e.target.closest('#mddClose')) return;
+  const it=e.target.closest('.it');
+  if(!it) return;
+  const picked=(mddKind==='ff'?FONTS:VOICES)[+it.dataset.i];
+  if(!picked) return;
+  if(mddKind==='ff'){
+    S.ff=picked.v;
+    applySet();
+    toast('Đã chọn font: ' + picked.t, 1200);
+  } else {
+    S.voice=picked.v;
+    applySet();
+    if(speaking){ stopTTS(); startTTS(); }
+    toast('Đã chọn giọng: ' + picked.t, 1200);
+  }
   $('mdd').classList.add('hidden');
-  $('menu').classList.remove('hidden');
 });
 if($('trans')) $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 
