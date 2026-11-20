@@ -92,14 +92,34 @@ function updateSelBar(visibleArr){
 
 function renderLib(){
   const list=$('list');
+  const totalBooks = books.length;
+  if($('shelfCount')) $('shelfCount').textContent = totalBooks;
+  const statEl = $('shelfStat');
+  const statText = $('shelfStatText');
+
   if(tab!=='shelf'){
     if(selectMode) exitSelectMode();
+    if(statEl) statEl.classList.add('hidden');
     const n={create:['edit','Tạo EPUB'],store:['lib','Thư viện'],notes:['file','Ghi chú']}[tab];
     list.innerHTML=`<div class="empty">${ic(n[0])}<div><b style="color:var(--text)">${n[1]}</b><br>Tính năng sẽ được bổ sung sau.</div></div>`;
     return;
   }
+  if(statEl) statEl.classList.remove('hidden');
+
   const kw=$('q').value.trim().toLowerCase();
   const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
+
+  if(statText){
+    if(!totalBooks){
+      statText.innerHTML = `Chưa có sách nào trong tủ`;
+    }else if(kw){
+      statText.innerHTML = `Tìm thấy <b>${arr.length}</b> / <b>${totalBooks}</b> cuốn sách`;
+    }else{
+      const doneCount = books.filter(b => b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||''))).length;
+      statText.innerHTML = `Tổng số <b>${totalBooks}</b> cuốn sách (${doneCount} hoàn thành)`;
+    }
+  }
+
   if(!arr.length){
     if(selectMode && !books.length) exitSelectMode();
     updateSelBar(arr);

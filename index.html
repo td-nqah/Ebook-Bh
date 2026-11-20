@@ -24,7 +24,7 @@
     </div>
     <div class="tabs" id="tabs">
       <button class="tab" data-tab="create"><span data-i="edit"></span>Tạo EPUB</button>
-      <button class="tab on" data-tab="shelf"><span data-i="lib"></span>Tủ sách</button>
+      <button class="tab on" data-tab="shelf"><span data-i="lib"></span>Tủ sách <span class="shelf-badge" id="shelfCount">0</span></button>
       <button class="tab" data-tab="store">Thư viện</button>
       <button class="tab" data-tab="notes"><span data-i="file"></span>Ghi chú</button>
     </div>
@@ -40,6 +40,9 @@
     <span class="scount" id="selCount">Đã chọn 0</span>
     <button class="sbtn danger" id="selDel" disabled>Xóa</button>
     <button class="sbtn" id="selCancel">Hủy</button>
+  </div>
+  <div class="shelf-stat" id="shelfStat">
+    <span id="shelfStatText">Đang tải...</span>
   </div>
   <div class="list" id="list"></div>
   <input type="file" id="file" accept=".epub,application/epub+zip" multiple hidden>
