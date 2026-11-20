@@ -31,6 +31,8 @@ function applySet(){
 }
 applySet();
 
+let curChapterReq = 0;
+
 async function openBook(id, speak){
   const meta=books.find(b=>b.id===id);
   if(!meta) return toast('Không tìm thấy thông tin sách');
@@ -41,38 +43,53 @@ async function openBook(id, speak){
     let blob=await dbGetFile(id);
     if(!blob && typeof cloudGetFile === 'function'){
       busy(true,'Đang tải sách từ Cloud...');
-      blob=await cloudGetFile(id);
-      if(blob) await idbPutFileLocal(id,blob);
+      const res = await cloudGetFile(id);
+      if(res?.data){
+        blob = res.data;
+        await idbPutFileLocal(id, blob);
+      } else if(res?.status === 'offline' || res?.status === 'network_error'){
+        busy(false);
+        return toast('Mất kết nối mạng, chưa thể tải sách từ Cloud. Vui lòng thử lại sau.', 3500);
+      } else if(res?.status === 'not_found'){
+        busy(false);
+        if(confirm(`"${meta.name}" không còn tồn tại trên Cloud. Xóa khỏi tủ sách?`)){
+          await dbDel(id);
+          refresh();
+        }
+        return;
+      }
     }
     if(!blob){
       busy(false);
-      if(confirm(`"${meta.name}" không còn dữ liệu trên thiết bị và Cloud. Xóa khỏi tủ sách?`)){
-        await dbDel(id);
-        refresh();
-      }
-      return;
+      return toast('Không tìm thấy dữ liệu sách trên máy.', 3000);
     }
     // Dọn dẹp RAM của cuốn sách trước đó
     imgUrls.forEach(URL.revokeObjectURL); imgUrls=[];
     for(const c of chapterCache.values()) c.imgUrls?.forEach(URL.revokeObjectURL);
     chapterCache.clear();
 
-    const zip=await JSZip.loadAsync(blob), info=await parseEpub(zip);
-    let dirty=false;
-    if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
-      meta.cover=info.cover;
-      coverRefs[id]=info.cover;
-      dirty=true;
-      if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
+    const zip = await JSZip.loadAsync(blob);
+    let chapters = null;
+    if(typeof dbGetToc === 'function'){
+      chapters = await dbGetToc(id);
     }
-    if(meta.total !== info.chapters.length){
-      meta.total=info.chapters.length;
-      if(meta.chapter >= meta.total) meta.chapter=Math.max(0, meta.total-1);
-      dirty=true;
+    if(!chapters || !chapters.length){
+      const info = await parseEpub(zip);
+      chapters = info.chapters;
+      if(typeof idbPutTocLocal === 'function') await idbPutTocLocal(id, chapters);
+      if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
+        meta.cover = info.cover;
+        coverRefs[id] = info.cover;
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
+      }
+      if(meta.total !== chapters.length){
+        meta.total = chapters.length;
+        if(meta.chapter >= meta.total) meta.chapter = Math.max(0, meta.total - 1);
+        await idbPutMetaLocal(meta).catch(()=>{});
+      }
     }
-    if(dirty) await dbPutMeta(meta).catch(()=>{});
-    R={meta,zip,chapters:info.chapters,idx:Math.min(meta.chapter||0,info.chapters.length-1)};
-  }catch(e){ busy(false); return toast('Không mở được sách: '+e.message,4000); }
+    R = { meta, zip, chapters, idx: Math.min(meta.chapter || 0, chapters.length - 1) };
+  }catch(e){ busy(false); return toast('Không mở được sách: '+e.message, 4000); }
   busy(false);
   reqWakeLock();
   $('lib').classList.add('hidden'); $('reader').classList.remove('hidden');
@@ -113,13 +130,17 @@ async function precacheChapter(idx){
         im.src = u;
       } else im.remove();
     }
+    // Lọc tiêu đề trùng (chỉ xét thẻ tiêu đề hoặc p ngắn, không xóa thẻ div chứa nội dung)
     const norm = s => (s || '').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g, '').trim();
     const chNorm = norm(ch.title);
     if(chNorm){
-      const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,p,div')].slice(0, 5);
+      const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 4);
       for(const el of headNodes){
-        const txtNorm = norm(el.textContent);
-        if(txtNorm && (txtNorm === chNorm || chNorm.includes(txtNorm) || txtNorm.includes(chNorm))){
+        if(el.querySelectorAll('p,div,table').length > 0) continue;
+        const rawTxt = el.textContent.trim();
+        if(rawTxt.length > 120) continue;
+        const txtNorm = norm(rawTxt);
+        if(txtNorm && (txtNorm === chNorm || (txtNorm.length <= chNorm.length + 5 && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))))){
           el.remove();
           break;
         }
@@ -135,31 +156,33 @@ async function precacheChapter(idx){
   }catch(e){}
 }
 
-// Chỉ parse + render 1 chương khi cần (ưu tiên lấy từ cache)
+// Chỉ parse + render 1 chương khi cần (ưu tiên lấy từ cache, hiển thị chữ trước, chống race condition)
 async function showChapter(i, scroll=0){
   stopTTS();
+  const reqId = ++curChapterReq;
   i=Math.max(0,Math.min(R.chapters.length-1,i)); R.idx=i;
   const ch=R.chapters[i], sc=$('scroller'), box=$('content');
-  $('ctitle').textContent=ch.title;
-  box.innerHTML='';
 
-  // Dọn dẹp ảnh chương cũ khỏi RAM
-  imgUrls.forEach(URL.revokeObjectURL);
-  imgUrls=[];
+  // Chuẩn bị nội dung trước ngoài DOM, không xóa màn hình để tránh nháy trắng
+  let newHtml = '';
+  let pendingImgEntries = [];
+  let newImgUrls = [];
 
   if(chapterCache.has(i)){
     const cached = chapterCache.get(i);
-    box.innerHTML = cached.html;
-    imgUrls = [...(cached.imgUrls || [])];
+    newHtml = cached.html;
+    newImgUrls = [...(cached.imgUrls || [])];
     chapterCache.delete(i);
   } else {
     try{
       const f=zget(R.zip,ch.href); if(!f) throw new Error('thiếu file '+ch.href);
       const raw=await f.async('string');
+      if(reqId !== curChapterReq) return; // Đã có thao tác chuyển chương mới hơn
+
       let doc=new DOMParser().parseFromString(raw,'text/html');
       const body=doc.body;
       body.querySelectorAll('script,style,link,meta,iframe,object,embed,form,title').forEach(n=>n.remove());
-      // svg bìa → img
+
       for(const s of body.querySelectorAll('svg')){
         const im=s.querySelector('image'); const h=im&&(im.getAttribute('href')||im.getAttribute('xlink:href'));
         if(h){ const n=doc.createElement('img'); n.setAttribute('src',h); s.replaceWith(n);} else s.remove();
@@ -167,41 +190,82 @@ async function showChapter(i, scroll=0){
       for(const el of body.querySelectorAll('*')){
         for(const a of [...el.attributes]) if(!['src','colspan','rowspan'].includes(a.name)) el.removeAttribute(a.name);
       }
+
+      // Đánh dấu ảnh để nạp bất đồng bộ ngầm, ưu tiên đưa chữ lên trước!
+      let imgIdx = 0;
       for(const im of body.querySelectorAll('img')){
         im.setAttribute('loading','lazy');
         im.setAttribute('decoding','async');
-        const e=zget(R.zip,resolve(ch.href,im.getAttribute('src')||''));
-        if(e){ const u=URL.createObjectURL(await e.async('blob')); imgUrls.push(u); im.src=u; } else im.remove();
+        const src = im.getAttribute('src') || '';
+        const e = zget(R.zip, resolve(ch.href, src));
+        if(e){
+          const pId = 'im_p_' + (++imgIdx);
+          im.setAttribute('data-pid', pId);
+          pendingImgEntries.push({ pId, entry: e });
+        } else im.remove();
       }
+
       // Lọc bỏ tiêu đề chương bị trùng nếu đầu nội dung body đã có sẵn tiêu đề
+      // TUYỆT ĐỐI không xóa thẻ div hoặc thẻ chứa nhiều đoạn văn
       const norm = s => (s||'').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g,'').trim();
       const chNorm = norm(ch.title);
       if(chNorm){
-        const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,p,div')].slice(0, 5);
+        const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 4);
         for(const el of headNodes){
-          const txtNorm = norm(el.textContent);
-          if(txtNorm && (txtNorm === chNorm || chNorm.includes(txtNorm) || txtNorm.includes(chNorm))){
+          if(el.querySelectorAll('p,div,table').length > 0) continue;
+          const rawTxt = el.textContent.trim();
+          if(rawTxt.length > 120) continue;
+          const txtNorm = norm(rawTxt);
+          if(txtNorm && (txtNorm === chNorm || (txtNorm.length <= chNorm.length + 5 && (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm))))){
             el.remove();
             break;
           }
         }
       }
-      box.append(...[...doc.importNode(body,true).childNodes]);
-      if(!box.textContent.trim() && !box.querySelector('img')) box.innerHTML='<p style="color:var(--muted)">(Chương trống)</p>';
+      newHtml = body.innerHTML;
+      if(!body.textContent.trim() && !body.querySelector('img')) newHtml = '<p style="color:var(--muted)">(Chương trống)</p>';
     }catch(e){
-      box.innerHTML=`<p style="color:#e07a7a">Không đọc được chương này: ${esc(e.message)}</p>`;
+      if(reqId !== curChapterReq) return;
+      newHtml = `<p style="color:#e07a7a">Không đọc được chương này: ${esc(e.message)}</p>`;
     }
   }
 
-  requestAnimationFrame(()=>{ sc.scrollTop=scroll; updProgress(); saveProgress(true); });
-  $('selText').textContent=ch.title;
-  $('prev').disabled=i===0; $('next').disabled=i===R.chapters.length-1;
-  $('pch').textContent=`Chương ${fmtNum(i+1)} / ${fmtNum(R.chapters.length)}`;
+  if(reqId !== curChapterReq) return; // Đã bị hủy bởi lần chuyển chương kế tiếp
+
+  // Dọn dẹp ảnh chương cũ khỏi RAM
+  imgUrls.forEach(URL.revokeObjectURL);
+  imgUrls = newImgUrls;
+
+  // Cập nhật DOM trong 1 frame duy nhất
+  $('ctitle').textContent = ch.title;
+  box.innerHTML = newHtml;
+  sc.scrollTop = scroll;
+  updProgress();
+  saveProgress(true);
+
+  $('selText').textContent = ch.title;
+  $('prev').disabled = i === 0;
+  $('next').disabled = i === R.chapters.length - 1;
+  $('pch').textContent = `Chương ${fmtNum(i + 1)} / ${fmtNum(R.chapters.length)}`;
+
+  // Tải ảnh ngầm không chặn chữ
+  if(pendingImgEntries.length){
+    pendingImgEntries.forEach(async ({ pId, entry }) => {
+      try{
+        const blob = await entry.async('blob');
+        if(reqId !== curChapterReq) return;
+        const u = URL.createObjectURL(blob);
+        imgUrls.push(u);
+        const targetImg = box.querySelector(`img[data-pid="${pId}"]`);
+        if(targetImg) targetImg.src = u;
+      }catch(err){}
+    });
+  }
 
   // Tự động precache chương trước và chương tiếp theo
   setTimeout(()=>{
-    if(R && i < R.chapters.length - 1) precacheChapter(i + 1);
-    if(R && i > 0) precacheChapter(i - 1);
+    if(reqId === curChapterReq && R && i < R.chapters.length - 1) precacheChapter(i + 1);
+    if(reqId === curChapterReq && R && i > 0) precacheChapter(i - 1);
   }, 100);
 }
 
@@ -212,8 +276,9 @@ function updProgress(){
 }
 const saveProgress=(now)=>{ if(!R) return;
   R.meta.chapter=R.idx; R.meta.scroll=$('scroller').scrollTop; R.meta.opened=Date.now();
-  if(!R.meta.cover && coverRefs[R.meta.id]) R.meta.cover = coverRefs[R.meta.id];
-  return dbPutMeta(R.meta).catch(()=>{});
+  if(typeof dbSaveProgress === 'function'){
+    return dbSaveProgress(R.meta.id, R.idx, $('scroller').scrollTop);
+  }
 };
 const saveLater=debounce(saveProgress,500);
 $('scroller').addEventListener('scroll',()=>{ updProgress(); saveLater(); },{passive:true});
@@ -270,8 +335,22 @@ function renderDDVirtual(){
 function openDD(){
   const kw = $('cq').value.trim().toLowerCase(), dd = $('dd');
   ddItems = [];
+  const numMatch = kw.match(/^\d+$/);
+  const targetNum = numMatch ? parseInt(kw, 10) : null;
+
   R.chapters.forEach((c, i) => {
-    if(!kw || c.title.toLowerCase().includes(kw)) ddItems.push([i, c.title]);
+    const tLower = c.title.toLowerCase();
+    const chNum = i + 1;
+    if(!kw){
+      ddItems.push([i, c.title]);
+    } else if(targetNum !== null){
+      if(chNum === targetNum || tLower.includes(kw)){
+        if(chNum === targetNum) ddItems.unshift([i, c.title]);
+        else ddItems.push([i, c.title]);
+      }
+    } else if(tLower.includes(kw)){
+      ddItems.push([i, c.title]);
+    }
   });
   dd.classList.remove('hidden');
   if(!kw){

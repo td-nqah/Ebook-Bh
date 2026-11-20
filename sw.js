@@ -1,5 +1,5 @@
 /* Service worker: cache app shell để chạy offline. Đổi VERSION khi cần ép cập nhật. */
-const VERSION = 'ebh-v33';
+const VERSION = 'ebh-v34';
 const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css',
   'js/utils.js', 'js/epub.js', 'js/epub.worker.js', 'js/library.js', 'js/reader.js', 'js/backup.js', 'js/supabase.js',
   'icons/logo.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
@@ -10,11 +10,41 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Network-first (luôn lấy bản mới khi có mạng), rớt mạng thì dùng cache
+
+// Cache-first cho app shell tĩnh, fallback sang mạng; điều hướng fallback về index.html
 self.addEventListener('fetch', e => {
   const r = e.request;
-  if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  e.respondWith(fetch(r).then(res => {
-    const copy = res.clone(); caches.open(VERSION).then(c => c.put(r, copy)); return res;
-  }).catch(() => caches.match(r).then(m => m || caches.match('index.html'))));
+  if (r.method !== 'GET') return;
+  const url = new URL(r.url);
+  if (url.origin !== location.origin) return;
+
+  if (r.destination === 'style' || r.destination === 'script' || r.destination === 'image') {
+    e.respondWith(
+      caches.match(r).then(cached => {
+        if (cached) {
+          fetch(r).then(res => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(VERSION).then(c => c.put(r, copy));
+            }
+          }).catch(()=>{});
+          return cached;
+        }
+        return fetch(r).then(res => {
+          const copy = res.clone();
+          caches.open(VERSION).then(c => c.put(r, copy));
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  e.respondWith(
+    fetch(r).then(res => {
+      const copy = res.clone();
+      caches.open(VERSION).then(c => c.put(r, copy));
+      return res;
+    }).catch(() => caches.match(r).then(m => m || caches.match('index.html')))
+  );
 });

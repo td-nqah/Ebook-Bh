@@ -146,13 +146,32 @@ async function cloudSaveFile(id, blob){
 }
 
 async function cloudGetFile(id){
-  if(!sb || !id) return null;
+  if(!navigator.onLine) return { data: null, status: 'offline' };
+  if(!sb || !id) return { data: null, status: 'no_client' };
   try{
     const { data, error } = await sb.storage.from('epubs').download(`${id}.epub`);
-    if(error || !data) return null;
-    return data;
+    if(error){
+      const is404 = error.status === 404 || error.statusCode === '404' || /not found/i.test(error.message || '');
+      return { data: null, status: is404 ? 'not_found' : 'network_error', error };
+    }
+    if(!data) return { data: null, status: 'not_found' };
+    return { data, status: 'ok' };
   }catch(e){
-    return null;
+    return { data: null, status: 'network_error', error: e };
+  }
+}
+
+// Lưu tiến độ đọc riêng biệt (KHÔNG upload EPUB, KHÔNG upload bìa)
+async function cloudSaveProgress(id, chapter, scroll, progressUpdatedAt){
+  if(!sb || !id) return;
+  try{
+    const { data: cur } = await sb.from('books').select('data').eq('id', id).single();
+    if(cur?.data){
+      const data = { ...cur.data, chapter, scroll, progressUpdatedAt, opened: progressUpdatedAt };
+      await sb.from('books').upsert({ id, data, updated_at: progressUpdatedAt });
+    }
+  }catch(e){
+    console.warn('Supabase save progress error:', e);
   }
 }
 
@@ -176,18 +195,22 @@ async function syncWithCloud(){
     const localMap = {};
     for(const b of localBooks) localMap[b.id] = b;
 
+    // Lấy toàn bộ danh sách key file có sẵn bằng 1 câu truy vấn getAllKeys() duy nhất
+    const localFileKeySet = new Set(typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : []);
     const missingFileIds = [];
+    let metaChanged = false;
 
     // 1. Tải metadata từ Cloud về nếu local chưa có hoặc Cloud mới hơn (kể cả lệnh xóa)
     for(const id of Object.keys(cloudBooks)){
       const cb = cloudBooks[id];
       const lb = localMap[id];
-      const hasLocalFile = !!(await dbGetFile(id));
+      const hasLocalFile = localFileKeySet.has(id);
       if(cb.deleted){
         const reAdded = lb && hasLocalFile && (lb.added || 0) > (cb.updatedAt || 0);
         if(lb && (!reAdded || (cb.updatedAt || 0) >= (lb.updatedAt || 0))){
           await idbDelLocal(id);
           delete localMap[id];
+          metaChanged = true;
         }
         continue;
       }
@@ -195,6 +218,7 @@ async function syncWithCloud(){
       const cloudFurther = (cb.chapter || 0) > (lb?.chapter || 0);
       const cloudNewer = (cb.updatedAt || 0) > (lb?.updatedAt || 0);
       if(!lb || cloudFurther || cloudNewer){
+        metaChanged = true;
         if(typeof cb.cover === 'string' && cb.cover.startsWith('data:')){
           const blob = await dataUrlToBlob(cb.cover);
           if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, blob);
@@ -204,7 +228,6 @@ async function syncWithCloud(){
         }else if(!(cb.cover instanceof Blob)){
           cb.cover = null;
         }
-        // Giữ lại cover cũ nếu Cloud bị thiếu hoặc null
         if(!cb.cover && (lb?.cover || coverRefs[id])) cb.cover = lb?.cover || coverRefs[id];
         if(!cb.cover) cb.cover = getCloudCoverUrl(id);
         await idbPutMetaLocal(cb);
@@ -212,31 +235,39 @@ async function syncWithCloud(){
       if(!hasLocalFile) missingFileIds.push(id);
     }
 
-    // Hiển thị tủ sách ngay lập tức sau khi đồng bộ metadata
-    if(typeof refresh === 'function') await refresh();
+    // Chỉ làm mới tủ sách khi thực sự có thay đổi metadata
+    if(metaChanged && typeof refresh === 'function') await refresh();
 
-    // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc local mới hơn / đọc xa hơn
+    // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc file sách có bản cập nhật mới
     for(const lb of localBooks){
       if(!localMap[lb.id]) continue;
       const cb = cloudBooks[lb.id];
-      const blob = await dbGetFile(lb.id);
       if(cb?.deleted){
-        const reAdded = blob && (lb.added || 0) > (cb.updatedAt || 0);
+        const reAdded = localFileKeySet.has(lb.id) && (lb.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
-      const localFurther = (lb.chapter || 0) > (cb?.chapter || 0);
-      const localNewer = (lb.updatedAt || 0) > (cb?.updatedAt || 0);
-      if(!cb || localFurther || localNewer){
+      // CHỈ tải file EPUB khi Cloud chưa có file HOẶC phiên bản file (fileUpdatedAt) mới hơn
+      // Tuyệt đối không upload file EPUB chỉ vì tiến độ đọc (chapter, scroll) thay đổi!
+      const needFileUpload = !cb || ((lb.fileUpdatedAt || 0) > (cb.fileUpdatedAt || 0));
+      const needMetaUpload = !cb || ((lb.updatedAt || 0) > (cb.updatedAt || 0)) || ((lb.chapter || 0) > (cb.chapter || 0));
+
+      if(needFileUpload && localFileKeySet.has(lb.id)){
+        const blob = await dbGetFile(lb.id);
         if(blob) await cloudSaveFile(lb.id, blob);
+      }
+      if(needMetaUpload){
         await cloudSaveMeta(lb);
       }
     }
 
-    // 3. Tải ngầm file .epub còn thiếu để đọc offline (không chặn giao diện)
-    for(const id of missingFileIds){
-      if(await dbGetFile(id)) continue;
-      const blob = await cloudGetFile(id);
-      if(blob) await idbPutFileLocal(id, blob);
+    // 3. Tải ngầm file .epub còn thiếu theo yêu cầu (không chặn giao diện)
+    for(const id of missingFileIds.slice(0, 3)){ // giới hạn tối đa 3 file tải ngầm mỗi chu kỳ để tránh nghẽn mạng
+      if(localFileKeySet.has(id)) continue;
+      const res = await cloudGetFile(id);
+      if(res?.data) {
+        await idbPutFileLocal(id, res.data);
+        localFileKeySet.add(id);
+      }
     }
 
     lastSyncAt = Date.now();

@@ -88,12 +88,27 @@ function updateSelBar(visibleArr){
   $('selAll').textContent = allSel ? 'Bỏ chọn' : 'Chọn tất cả';
 }
 
+function updateShelfStatText(){
+  const statText = $('shelfStatText');
+  if(!statText) return;
+  const kw=$('q').value.trim().toLowerCase();
+  const totalBooks = books.length;
+  if(!totalBooks){
+    statText.innerHTML = `Chưa có sách nào trong tủ`;
+  }else if(kw){
+    const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
+    statText.innerHTML = `Tìm thấy <b>${arr.length}</b> / <b>${totalBooks}</b> cuốn sách`;
+  }else{
+    const doneCount = books.filter(b => b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||''))).length;
+    statText.innerHTML = `Tổng số <b>${totalBooks}</b> cuốn sách (${doneCount} hoàn thành)`;
+  }
+}
+
 function renderLib(){
   const list=$('list');
   const totalBooks = books.length;
   if($('shelfCount')) $('shelfCount').textContent = totalBooks;
   const statEl = $('shelfStat');
-  const statText = $('shelfStatText');
 
   if(tab!=='shelf'){
     if(selectMode) exitSelectMode();
@@ -106,17 +121,7 @@ function renderLib(){
 
   const kw=$('q').value.trim().toLowerCase();
   const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
-
-  if(statText){
-    if(!totalBooks){
-      statText.innerHTML = `Chưa có sách nào trong tủ`;
-    }else if(kw){
-      statText.innerHTML = `Tìm thấy <b>${arr.length}</b> / <b>${totalBooks}</b> cuốn sách`;
-    }else{
-      const doneCount = books.filter(b => b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||''))).length;
-      statText.innerHTML = `Tổng số <b>${totalBooks}</b> cuốn sách (${doneCount} hoàn thành)`;
-    }
-  }
+  updateShelfStatText();
 
   if(!arr.length){
     if(selectMode && !books.length) exitSelectMode();
@@ -238,8 +243,20 @@ $('list').addEventListener('click', async e=>{
     return;
   }
   if(selectMode){
-    if(selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
-    renderLib();
+    if(selectedIds.has(id)){
+      selectedIds.delete(id);
+      row.classList.remove('selected');
+      const chk = row.querySelector('.chk');
+      if(chk) chk.innerHTML = '';
+    } else {
+      selectedIds.add(id);
+      row.classList.add('selected');
+      const chk = row.querySelector('.chk');
+      if(chk) chk.innerHTML = ic('check');
+    }
+    const kw=$('q').value.trim().toLowerCase();
+    const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
+    updateSelBar(arr);
     return;
   }
   if(act==='toggle-status'){
@@ -249,7 +266,12 @@ $('list').addEventListener('click', async e=>{
       const current = b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||''));
       b.completed = !current;
       await dbPutMeta(b);
-      renderLib();
+      const badgeEl = row.querySelector('.badge');
+      if(badgeEl){
+        badgeEl.className = `badge ${b.completed ? 'done' : 'doing'}`;
+        badgeEl.textContent = b.completed ? 'Đã hoàn thành' : 'Chưa hoàn thành';
+      }
+      updateShelfStatText();
       toast(b.completed ? 'Tình trạng: Đã hoàn thành' : 'Tình trạng: Chưa hoàn thành', 1600);
     }
     return;
@@ -327,30 +349,54 @@ async function addBlob(blob, fname, prog={}){
   const id = existing ? existing.id : await deterministicBookId(name, blob.size);
   const total = info.chapters.length;
   const isFullKw = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
+  const now = Date.now();
+  const cdnCover = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id) : null;
   const meta = {
     id, name, size: blob.size,
-    added: prog.added || existing?.added || Date.now(),
+    added: prog.added || existing?.added || now,
     opened: prog.opened ?? existing?.opened,
-    cover: info.cover,
+    cover: cdnCover,
     total,
     chapter: Math.min(prog.chapter ?? existing?.chapter ?? 0, total-1),
     scroll: prog.scroll ?? existing?.scroll ?? 0,
     completed: prog.completed ?? existing?.completed ?? (isFullKw ? true : false),
-    updatedAt: Date.now()
+    fileUpdatedAt: now,
+    coverUpdatedAt: info.cover ? now : 0,
+    progressUpdatedAt: prog.progressUpdatedAt || now,
+    updatedAt: now
   };
   await idbPutFileLocal(id, blob);
   if(info.cover && typeof idbPutCoverLocal === 'function'){
     await idbPutCoverLocal(id, info.cover);
   }
+  if(info.chapters && typeof idbPutTocLocal === 'function'){
+    await idbPutTocLocal(id, info.chapters);
+  }
   await idbPutMetaLocal(meta);
-  if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
-  if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);
+
+  // Background Cloud Sync không chặn UI
+  (async () => {
+    try{
+      if(info.cover && typeof cloudSaveCover === 'function') await cloudSaveCover(id, info.cover);
+      if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
+      if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);
+    }catch(err){}
+  })();
+
   return id;
 }
 async function addFiles(files){
   busy(true,'Đang nhập sách...');
-  for(const f of files){ try{ await addBlob(f,f.name); }catch(e){ toast(e.message,4000); } }
-  busy(false); refresh();
+  let added = 0;
+  for(const f of files){
+    try{
+      await addBlob(f, f.name);
+      added++;
+    }catch(e){ toast(e.message, 4000); }
+  }
+  busy(false);
+  await refresh();
+  if(added) toast(`Đã thêm ${added} cuốn sách vào tủ!`, 2000);
 }
 $('addFile').onclick=()=>$('file').click();
 $('file').onchange=e=>{ addFiles([...e.target.files]); e.target.value=''; };

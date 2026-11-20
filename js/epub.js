@@ -3,12 +3,13 @@ if(navigator.storage && navigator.storage.persist) {
   navigator.storage.persist().catch(()=>{});
 }
 const DB = new Promise((res,rej)=>{
-  const r = indexedDB.open('thuvienxt',2);
+  const r = indexedDB.open('thuvienxt',3);
   r.onupgradeneeded = (e) => {
     const db = r.result;
     if(!db.objectStoreNames.contains('books')) db.createObjectStore('books',{keyPath:'id'});
     if(!db.objectStoreNames.contains('files')) db.createObjectStore('files');
     if(!db.objectStoreNames.contains('covers')) db.createObjectStore('covers');
+    if(!db.objectStoreNames.contains('tocs')) db.createObjectStore('tocs');
   };
   r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
 });
@@ -24,11 +25,27 @@ const idbPutMetaLocal = m => idb('books','readwrite',s=>s.put(m));
 const idbPutFileLocal = (id,b) => idb('files','readwrite',s=>s.put(b,id));
 const idbPutCoverLocal = (id,blob) => idb('covers','readwrite',s=>s.put(blob,id));
 const dbGetCover = id => idb('covers','readonly',s=>s.get(id));
+const idbPutTocLocal = (id,toc) => idb('tocs','readwrite',s=>s.put(toc,id));
+const dbGetToc = id => idb('tocs','readonly',s=>s.get(id));
+const dbGetFileKeys = () => idb('files','readonly',s=>s.getAllKeys());
 const dbPutMeta = m => {
   if(m) m.updatedAt = Date.now();
   const p = idbPutMetaLocal(m);
   if(typeof cloudSaveMeta === 'function') p.then(()=>cloudSaveMeta(m)).catch(()=>{});
   return p;
+};
+const dbSaveProgress = async (id, chapter, scroll) => {
+  const meta = await idb('books', 'readonly', s => s.get(id));
+  if(!meta) return;
+  const now = Date.now();
+  meta.chapter = chapter;
+  meta.scroll = scroll;
+  meta.opened = now;
+  meta.progressUpdatedAt = now;
+  await idbPutMetaLocal(meta);
+  if(typeof cloudSaveProgress === 'function'){
+    cloudSaveProgress(id, chapter, scroll, now).catch(()=>{});
+  }
 };
 const dbPutFile = (id,b) => {
   const p = idbPutFileLocal(id,b);
@@ -40,6 +57,7 @@ const idbDelLocal = async id => {
   await idb('books','readwrite',s=>s.delete(id));
   await idb('files','readwrite',s=>s.delete(id));
   try{ await idb('covers','readwrite',s=>s.delete(id)); }catch(e){}
+  try{ await idb('tocs','readwrite',s=>s.delete(id)); }catch(e){}
 };
 const dbDel = async id => {
   await idbDelLocal(id);
