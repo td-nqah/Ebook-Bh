@@ -35,8 +35,14 @@
   <div class="tools" id="tools">
     <label class="field"><span data-i="search"></span><input id="q" placeholder="Tìm sách..." autocomplete="off"><button id="qPaste" aria-label="Dán"><span data-i="clip"></span></button></label>
     <button class="sq" id="addFile" aria-label="Thêm EPUB"><span data-i="filePlus"></span></button>
-    <button class="sq" id="addLink" aria-label="Dán link"><span data-i="link"></span></button>
+    <button class="sq" id="sortFilterBtn" aria-label="Bộ lọc sắp xếp" title="Bộ lọc & Sắp xếp"><span data-i="filter"></span></button>
     <button class="sq" id="selModeBtn" aria-label="Chọn nhiều" title="Chọn nhiều"><span data-i="checkSq"></span></button>
+  </div>
+  <div class="pop hidden" id="sortFilterMenu">
+    <div class="pop-title">Sắp xếp theo</div>
+    <button data-sort="default" class="pop-item"><span class="pop-ck"></span>Mặc định (Đọc gần đây)</button>
+    <button data-sort="name" class="pop-item"><span class="pop-ck"></span>Tên sách (A → Z)</button>
+    <button data-sort="date" class="pop-item"><span class="pop-ck"></span>Ngày thêm mới nhất</button>
   </div>
   <div class="selbar hidden" id="selBar">
     <button class="sbtn" id="selAll">Chọn tất cả</button>

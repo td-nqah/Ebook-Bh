@@ -1,5 +1,5 @@
 /* ============ TỦ SÁCH ============ */
-let books=[], tab='shelf', selectMode=false;
+let books=[], tab='shelf', selectMode=false, currentSort=localStorage.getItem('ebh_sort') || 'default';
 const selectedIds = new Set();
 const coverUrls = {};
 const coverRefs = {};
@@ -48,6 +48,22 @@ async function backfillMissingCovers(){
     }catch(e){}
   }
 }
+function sortBooks(list){
+  return [...list].sort((a,b)=>{
+    const pA = a.pinned ? 1 : 0;
+    const pB = b.pinned ? 1 : 0;
+    if(pA !== pB) return pB - pA;
+    if(currentSort === 'name'){
+      return (a.name||'').localeCompare(b.name||'', 'vi', { sensitivity: 'base' });
+    }
+    if(currentSort === 'date'){
+      return (b.added || 0) - (a.added || 0);
+    }
+    // 'default': tự sắp xếp theo lượt đọc gần đây nhất hoặc mới thêm
+    return (b.opened || b.added || 0) - (a.opened || a.added || 0);
+  });
+}
+
 async function refresh(){
   const all = await dbAll();
   const valid = [];
@@ -64,7 +80,7 @@ async function refresh(){
     }
     valid.push(b);
   }
-  books = valid.sort((a,b)=>(b.opened||b.added)-(a.opened||a.added));
+  books = sortBooks(valid);
   renderLib();
   backfillMissingCovers();
 }
@@ -146,15 +162,22 @@ function renderLib(){
     const isDone = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
     const isSel = selectMode && selectedIds.has(b.id);
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
-    return `<div class="book${isSel?' selected':''}" data-id="${b.id}">
+    const isPinned = !!b.pinned;
+    return `<div class="book${isSel?' selected':''}${isPinned?' pinned':''}" data-id="${b.id}">
       ${chk}
       <div class="cover">${cv}</div>
       <div class="binfo">
-        <div class="bname">${esc(name)}</div>
+        <div class="bname-row">
+          <div class="bname">${esc(name)}</div>
+          <button class="pin-btn${isPinned?' pinned':''}" data-act="pin" title="${isPinned?'Bỏ ghim sách':'Ghim lên đầu tủ sách'}" aria-label="Ghim">${ic(isPinned?'pinFill':'pin')}</button>
+        </div>
         <div class="meta"><span class="badge ${isDone?'done':'doing'}">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
-      <button class="swipe-del" data-act="del" aria-label="Xóa">${ic('x')}<span>Xóa</span></button>
+      <div class="swipe-actions">
+        <button class="swipe-btn pin" data-act="pin" aria-label="${isPinned?'Bỏ ghim':'Ghim'}">${ic(isPinned?'pinFill':'pin')}<span>${isPinned?'Bỏ ghim':'Ghim'}</span></button>
+        <button class="swipe-btn del" data-act="del" aria-label="Xóa">${ic('x')}<span>Xóa</span></button>
+      </div>
     </div>`;
   }).join('');
   initCoverObserver();
@@ -210,7 +233,7 @@ $('list').addEventListener('touchmove', e => {
     swipeRow = null;
     return;
   }
-  if(dx < 0 && dx > -110){
+  if(dx < 0 && dx > -160){
     swipeRow.style.transform = `translateX(${dx}px)`;
   }
 }, { passive: true });
@@ -221,7 +244,7 @@ $('list').addEventListener('touchend', e => {
   swipeRow = null;
   const dx = e.changedTouches[0].clientX - swipeX;
   if(dx < -55){
-    row.style.transform = 'translateX(-70px)';
+    row.style.transform = 'translateX(-140px)';
     row.classList.add('swiped');
     activeSwiped = row;
   } else {
@@ -255,6 +278,18 @@ $('list').addEventListener('click', async e=>{
     const kw=$('q').value.trim().toLowerCase();
     const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
     updateSelBar(arr);
+    return;
+  }
+  if(act==='pin'){
+    e.stopPropagation();
+    const b=books.find(x=>x.id===id);
+    if(b){
+      b.pinned = !b.pinned;
+      await dbPutMeta(b);
+      books = sortBooks(books);
+      renderLib();
+      toast(b.pinned ? 'Đã ghim lên đầu' : 'Đã bỏ ghim', 1400);
+    }
     return;
   }
   if(act==='del'){
@@ -381,15 +416,40 @@ async function addFiles(files){
 }
 $('addFile').onclick=()=>$('file').click();
 $('file').onchange=e=>{ addFiles([...e.target.files]); e.target.value=''; };
-async function addUrl(url,label){
-  busy(true,'Đang tải...');
-  try{
-    const r=await fetch(url); if(!r.ok) throw new Error('HTTP '+r.status);
-    const b=await r.blob(); await addBlob(b, decodeURIComponent(url.split('/').pop().split('?')[0])||label);
-  }catch(e){ toast('Không tải được (có thể bị chặn CORS): '+e.message,4500); }
-  busy(false); refresh();
+// Bộ lọc sắp xếp (Mặc định, Tên, Ngày thêm)
+function updateSortMenuUI(){
+  const menu = $('sortFilterMenu');
+  if(!menu) return;
+  menu.querySelectorAll('button[data-sort]').forEach(btn => {
+    const isCur = btn.dataset.sort === currentSort;
+    btn.classList.toggle('cur', isCur);
+    const ck = btn.querySelector('.pop-ck');
+    if(ck) ck.innerHTML = isCur ? ic('check') : '';
+  });
 }
-$('addLink').onclick=()=>{ const u=prompt('Dán link file .epub'); if(u) addUrl(u.trim(),'book.epub'); };
+$('sortFilterBtn').onclick = e => {
+  e.stopPropagation();
+  updateSortMenuUI();
+  $('sortFilterMenu').classList.toggle('hidden');
+};
+$('sortFilterMenu').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-sort]');
+  if(!btn) return;
+  const sort = btn.dataset.sort;
+  currentSort = sort;
+  localStorage.setItem('ebh_sort', sort);
+  updateSortMenuUI();
+  $('sortFilterMenu').classList.add('hidden');
+  books = sortBooks(books);
+  renderLib();
+  const sortNames = { default: 'Mặc định (Đọc gần đây)', name: 'Tên sách (A → Z)', date: 'Ngày thêm mới nhất' };
+  toast(`Sắp xếp: ${sortNames[sort] || sort}`, 1400);
+});
+document.addEventListener('click', e => {
+  if(!e.target.closest('#sortFilterMenu, #sortFilterBtn')){
+    $('sortFilterMenu')?.classList.add('hidden');
+  }
+});
 
 // Trạng thái mạng thông minh (Network Status Pill)
 function updateNetStatus(){
