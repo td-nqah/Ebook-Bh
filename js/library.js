@@ -99,7 +99,7 @@ function updateShelfStatText(){
     const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
     statText.innerHTML = `Tìm thấy <b>${arr.length}</b> / <b>${totalBooks}</b> cuốn sách`;
   }else{
-    const doneCount = books.filter(b => b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||''))).length;
+    const doneCount = books.filter(b => /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||'')).length;
     statText.innerHTML = `Tổng số <b>${totalBooks}</b> cuốn sách (${doneCount} hoàn thành)`;
   }
 }
@@ -143,7 +143,7 @@ function renderLib(){
       `<img class="lazy-cov" data-src="${coverUrls[b.id]}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
       : esc([...name][0]?.toUpperCase()||'?');
     const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
-    const isDone = b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name));
+    const isDone = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
     const isSel = selectMode && selectedIds.has(b.id);
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
     return `<div class="book${isSel?' selected':''}" data-id="${b.id}">
@@ -151,7 +151,7 @@ function renderLib(){
       <div class="cover">${cv}</div>
       <div class="binfo">
         <div class="bname">${esc(name)}</div>
-        <div class="meta"><span class="badge ${isDone?'done':'doing'}" data-act="toggle-status" title="Nhấn để đổi tình trạng sách">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
+        <div class="meta"><span class="badge ${isDone?'done':'doing'}">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
       <button class="swipe-del" data-act="del" aria-label="Xóa">${ic('x')}<span>Xóa</span></button>
@@ -255,23 +255,6 @@ $('list').addEventListener('click', async e=>{
     const kw=$('q').value.trim().toLowerCase();
     const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
     updateSelBar(arr);
-    return;
-  }
-  if(act==='toggle-status'){
-    e.stopPropagation();
-    const b = books.find(x=>x.id===id);
-    if(b){
-      const current = b.completed === true || (b.completed === undefined && /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||''));
-      b.completed = !current;
-      await dbPutMeta(b);
-      const badgeEl = row.querySelector('.badge');
-      if(badgeEl){
-        badgeEl.className = `badge ${b.completed ? 'done' : 'doing'}`;
-        badgeEl.textContent = b.completed ? 'Đã hoàn thành' : 'Chưa hoàn thành';
-      }
-      updateShelfStatText();
-      toast(b.completed ? 'Tình trạng: Đã hoàn thành' : 'Tình trạng: Chưa hoàn thành', 1600);
-    }
     return;
   }
   if(act==='del'){
