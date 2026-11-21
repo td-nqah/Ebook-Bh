@@ -83,6 +83,11 @@ async function refresh(){
   books = sortBooks(valid);
   renderLib();
   backfillMissingCovers();
+  const pendingToast = sessionStorage.getItem('ebh_pending_toast');
+  if(pendingToast){
+    sessionStorage.removeItem('ebh_pending_toast');
+    toast(pendingToast, 2200);
+  }
 }
 
 function exitSelectMode(){
@@ -298,7 +303,8 @@ $('list').addEventListener('click', async e=>{
       await dbDel(id);
       if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
       delete coverUrls[id];
-      refresh();
+      sessionStorage.setItem('ebh_pending_toast', `Đã xóa "${b?.name||'sách'}"`);
+      location.reload();
     }
   } else openBook(id, act==='tts');
 });
@@ -329,9 +335,8 @@ $('selDel').onclick = async () => {
     delete coverUrls[id];
   }
   busy(false);
-  exitSelectMode();
-  await refresh();
-  toast(`Đã xóa ${ids.length} sách`);
+  sessionStorage.setItem('ebh_pending_toast', `Đã xóa ${ids.length} sách`);
+  location.reload();
 };
 $('q').addEventListener('input', renderLib);
 $('qPaste').onclick = async()=>{ try{ $('q').value=await navigator.clipboard.readText(); renderLib(); }catch(e){ toast('Không đọc được clipboard'); } };
@@ -411,8 +416,12 @@ async function addFiles(files){
     }catch(e){ toast(e.message, 4000); }
   }
   busy(false);
-  await refresh();
-  if(added) toast(`Đã thêm ${added} cuốn sách vào tủ!`, 2000);
+  if(added){
+    sessionStorage.setItem('ebh_pending_toast', `Đã thêm ${added} cuốn sách vào tủ!`);
+    location.reload();
+  } else {
+    await refresh();
+  }
 }
 $('addFile').onclick=()=>$('file').click();
 $('file').onchange=e=>{ addFiles([...e.target.files]); e.target.value=''; };
