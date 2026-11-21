@@ -76,8 +76,9 @@ async function openBook(id, speak){
       chapters = await dbGetToc(id);
     }
     const info = await parseEpub(zip);
-    // Tự động nâng cấp TOC nếu phiên bản cũ lưu thiếu phân đoạn anchor hoặc ít chương hơn
-    if(!chapters || !chapters.length || (!chapters.some(c => c.anchor) && info.chapters.some(c => c.anchor)) || info.chapters.length > chapters.length){
+    // Tự động nâng cấp TOC nếu phiên bản cũ lưu thiếu phân đoạn anchor, ít chương hơn hoặc có tiền tố số thứ tự thừa
+    const hasDirtyPrefix = chapters && chapters.some(c => /^(?:\[?\d+\]?[\s.:\-_]+)(?=(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap|Phần)\b)/iu.test(c.title));
+    if(!chapters || !chapters.length || (!chapters.some(c => c.anchor) && info.chapters.some(c => c.anchor)) || info.chapters.length > chapters.length || hasDirtyPrefix){
       chapters = info.chapters;
       if(typeof idbPutTocLocal === 'function') await idbPutTocLocal(id, chapters);
       if(meta.total !== chapters.length){
@@ -165,7 +166,8 @@ async function precacheChapter(idx){
       for(const el of headNodes){
         if(el.querySelectorAll('p,div,table').length > 0) continue;
         const rawTxt = el.textContent.trim();
-        const txtNorm = norm(rawTxt);
+        const rawClean = cleanChapterTitle(rawTxt);
+        const txtNorm = norm(rawClean || rawTxt);
         if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
           el.remove();
           continue;
@@ -288,7 +290,8 @@ async function showChapter(i, scroll=0){
         for(const el of headNodes){
           if(el.querySelectorAll('p,div,table').length > 0) continue;
           const rawTxt = el.textContent.trim();
-          const txtNorm = norm(rawTxt);
+          const rawClean = cleanChapterTitle(rawTxt);
+          const txtNorm = norm(rawClean || rawTxt);
           if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
             el.remove();
             continue;

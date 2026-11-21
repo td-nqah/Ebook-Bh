@@ -11,6 +11,9 @@ function cleanChapterTitle(t){
   t = t.trim().replace(/^[\s\r\n]+|[\s\r\n]+$/g, '');
   if(t.includes('\n')) t = t.split('\n')[0].trim();
 
+  // Tự động làm sạch tiền tố số thứ tự file/cào thừa (VD: '713. Chương 673...' -> 'Chương 673...')
+  t = t.replace(/^(?:\[?\d+\]?[\s.:\-_]+)(?=(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap|Phần|Ngoại truyện|Phiên ngoại|Thông báo|Lời tác giả)\b)/iu, '').trim();
+
   // Giữ nguyên 100% các tiêu đề tự thêm (như 'Chương ? : "..."', 'Chương 1: "..."') và mọi tiêu đề hợp lệ <= 100 ký tự
   if(t.length <= 100) return t;
 
