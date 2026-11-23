@@ -20,7 +20,7 @@ const FONTS=[
   {v:"ui-monospace,Menlo,Consolas,monospace",t:'Mono'}
 ];
 let VOICES=[{v:'',t:'Mặc định'}];
-const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":20,"lh":1.9,"ff":""}');
+const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":""}');
 if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
 function applySet(){
   const d=document.documentElement.style;
