@@ -22,13 +22,24 @@ async function ensureCover(b){
 
 async function backfillMissingCovers(){
   for(const b of books){
-    if(b.cover || coverFixing.has(b.id)) continue;
+    // Nếu sách đã có Blob ảnh bìa hợp lệ thì bỏ qua; nếu chỉ là link string (như CDN link) hoặc null thì kiểm tra nạp lại
+    if((b.cover instanceof Blob) || coverFixing.has(b.id)) continue;
     coverFixing.add(b.id);
     try{
+      if(typeof dbGetCover === 'function'){
+        const localBlob = await dbGetCover(b.id);
+        if(localBlob){
+          b.cover = localBlob;
+          coverRefs[b.id] = localBlob;
+          renderLib();
+          continue;
+        }
+      }
       let blob = await dbGetFile(b.id);
       if(!blob && typeof cloudGetFile === 'function') {
-        blob = await cloudGetFile(b.id);
-        if(blob) await idbPutFileLocal(b.id, blob);
+        const fileRes = await cloudGetFile(b.id);
+        blob = fileRes?.data || fileRes;
+        if(blob && typeof idbPutFileLocal === 'function') await idbPutFileLocal(b.id, blob);
       }
       if(!blob) continue;
       const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
@@ -68,15 +79,20 @@ async function refresh(){
   const all = await dbAll();
   const valid = [];
   for(const b of all){
-    if(!b.cover){
-      if(coverRefs[b.id]) b.cover = coverRefs[b.id];
-      else if(typeof dbGetCover === 'function'){
+    // Luôn ưu tiên nạp blob ảnh bìa gốc từ store 'covers' nếu meta đang giữ URL CDN hoặc chưa có blob
+    if(!(b.cover instanceof Blob)){
+      if(coverRefs[b.id] instanceof Blob){
+        b.cover = coverRefs[b.id];
+      } else if(typeof dbGetCover === 'function'){
         const localBlob = await dbGetCover(b.id);
-        if(localBlob){ b.cover = localBlob; coverRefs[b.id] = localBlob; }
+        if(localBlob){
+          b.cover = localBlob;
+          coverRefs[b.id] = localBlob;
+        }
       }
-      if(!b.cover && typeof getCloudCoverUrl === 'function'){
-        b.cover = getCloudCoverUrl(b.id);
-      }
+    }
+    if(!b.cover && typeof getCloudCoverUrl === 'function'){
+      b.cover = getCloudCoverUrl(b.id);
     }
     valid.push(b);
   }
@@ -191,10 +207,21 @@ function renderLib(){
 // Lazy loading bìa sách với IntersectionObserver
 let coverObserver = null;
 function initCoverObserver(){
+  const applyImg = (img) => {
+    if(!img.dataset.src) return;
+    img.src = img.dataset.src;
+    img.onload = () => img.classList.remove('lazy-cov');
+    img.onerror = () => {
+      // Nếu link ảnh lỗi (ví dụ link CDN 404), fallback về hiển thị chữ cái đầu tên sách
+      const bookEl = img.closest('.book');
+      const bname = bookEl?.querySelector('.bname')?.textContent?.trim() || '?';
+      const coverEl = img.closest('.cover');
+      if(coverEl) coverEl.textContent = [...bname][0]?.toUpperCase() || '?';
+    };
+  };
+
   if(!('IntersectionObserver' in window)){
-    document.querySelectorAll('img.lazy-cov').forEach(img => {
-      if(img.dataset.src){ img.src = img.dataset.src; img.classList.remove('lazy-cov'); }
-    });
+    document.querySelectorAll('img.lazy-cov').forEach(applyImg);
     return;
   }
   if(coverObserver) coverObserver.disconnect();
@@ -202,11 +229,8 @@ function initCoverObserver(){
     entries.forEach(entry => {
       if(entry.isIntersecting){
         const img = entry.target;
-        if(img.dataset.src){
-          img.src = img.dataset.src;
-          img.classList.remove('lazy-cov');
-          coverObserver.unobserve(img);
-        }
+        applyImg(img);
+        coverObserver.unobserve(img);
       }
     });
   }, { rootMargin: '200px 0px' });
@@ -376,7 +400,7 @@ async function addBlob(blob, fname, prog={}){
     id, name, size: blob.size,
     added: prog.added || existing?.added || now,
     opened: prog.opened ?? existing?.opened,
-    cover: cdnCover,
+    cover: info.cover || cdnCover,
     total,
     chapter: Math.min(prog.chapter ?? existing?.chapter ?? 0, total-1),
     scroll: prog.scroll ?? existing?.scroll ?? 0,
