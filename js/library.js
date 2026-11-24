@@ -4,16 +4,75 @@ const selectedIds = new Set();
 const coverUrls = {};
 const coverRefs = {};
 const coverFixing = new Set();
+const coverRecovered = new Set();
+
+function isValidCover(c){
+  if(typeof c === 'string') return c.startsWith('data:image/');
+  return (c instanceof Blob) && c.size > 0;
+}
+
+async function toStorableCover(blob){
+  if(typeof blob === 'string' && blob.startsWith('data:image/')) return blob;
+  if(!(blob instanceof Blob) || blob.size === 0) return null;
+  if(typeof compressCover === 'function'){
+    const dataUrl = await compressCover(blob);
+    if(dataUrl && dataUrl.startsWith('data:image/')) return dataUrl;
+  }
+  if(typeof blobToDataUrl === 'function'){
+    const dataUrl = await blobToDataUrl(blob);
+    if(dataUrl && dataUrl.startsWith('data:image/')) return dataUrl;
+  }
+  return blob;
+}
+
+async function recoverBookCover(id){
+  if(!id || coverRecovered.has(id)) return;
+  coverRecovered.add(id);
+  const b = books.find(x => x.id === id);
+  if(!b) return;
+  try{
+    const rawLocal = await dbGetFile(id);
+    let blob = typeof toZipBuffer === 'function' ? await toZipBuffer(rawLocal) : rawLocal;
+    if(!blob && typeof cloudGetFile === 'function'){
+      const fileRes = await cloudGetFile(id);
+      blob = typeof toZipBuffer === 'function' ? await toZipBuffer(fileRes?.data) : fileRes?.data;
+      if(blob && typeof idbPutFileLocal === 'function') await idbPutFileLocal(id, blob);
+    }
+    if(!blob) return;
+    const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
+    let dirty = false;
+    if(info.cover){
+      const storable = await toStorableCover(info.cover);
+      if(storable){
+        b.cover = storable;
+        coverRefs[id] = storable;
+        dirty = true;
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, storable);
+        if(typeof cloudSaveCover === 'function') cloudSaveCover(id, info.cover).catch(()=>{});
+      }
+    }
+    if(info.chapters.length && b.total !== info.chapters.length){
+      b.total = info.chapters.length;
+      if((b.chapter||0) >= b.total) b.chapter = Math.max(0, b.total-1);
+      dirty = true;
+    }
+    if(dirty){
+      await idbPutMetaLocal(b);
+      renderLib();
+    }
+  }catch(e){}
+}
 
 async function ensureCover(b){
-  if(b.cover) return b.cover;
+  if(isValidCover(b.cover)) return b.cover;
   try{
     const raw = await dbGetFile(b.id);
     const blob = typeof toZipBuffer === 'function' ? await toZipBuffer(raw) : raw;
     if(!blob) return null;
     const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
     if(info.cover){
-      b.cover = info.cover;
+      const storable = await toStorableCover(info.cover);
+      b.cover = storable || info.cover;
       await dbPutMeta(b).catch(()=>{});
       return b.cover;
     }
@@ -23,15 +82,19 @@ async function ensureCover(b){
 
 async function backfillMissingCovers(){
   for(const b of books){
-    // Nếu sách đã có Blob ảnh bìa hợp lệ thì bỏ qua; nếu chỉ là link string (như CDN link) hoặc null thì kiểm tra nạp lại
-    if((b.cover instanceof Blob) || coverFixing.has(b.id)) continue;
+    if(isValidCover(b.cover) || coverFixing.has(b.id)) continue;
     coverFixing.add(b.id);
+    let hasFile = false;
     try{
       if(typeof dbGetCover === 'function'){
-        const localBlob = await dbGetCover(b.id);
-        if(localBlob){
-          b.cover = localBlob;
-          coverRefs[b.id] = localBlob;
+        const localCov = await dbGetCover(b.id);
+        if(isValidCover(localCov)){
+          const storable = await toStorableCover(localCov);
+          b.cover = storable || localCov;
+          coverRefs[b.id] = b.cover;
+          if(storable && storable !== localCov && typeof idbPutCoverLocal === 'function'){
+            idbPutCoverLocal(b.id, storable).catch(()=>{});
+          }
           renderLib();
           continue;
         }
@@ -44,13 +107,15 @@ async function backfillMissingCovers(){
         if(blob && typeof idbPutFileLocal === 'function') await idbPutFileLocal(b.id, blob);
       }
       if(!blob) continue;
+      hasFile = true;
       const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
       let dirty = false;
       if(info.cover){
-        b.cover = info.cover;
-        coverRefs[b.id] = info.cover;
+        const storable = await toStorableCover(info.cover);
+        b.cover = storable || info.cover;
+        coverRefs[b.id] = b.cover;
         dirty = true;
-        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(b.id, info.cover);
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(b.id, b.cover);
       }
       if(info.chapters.length && b.total !== info.chapters.length){
         b.total = info.chapters.length;
@@ -58,7 +123,10 @@ async function backfillMissingCovers(){
         dirty = true;
       }
       if(dirty){ await dbPutMeta(b); renderLib(); }
-    }catch(e){}
+    }catch(e){
+    }finally{
+      if(!hasFile) coverFixing.delete(b.id);
+    }
   }
 }
 function sortBooks(list){
@@ -81,15 +149,17 @@ async function refresh(){
   const all = await dbAll();
   const valid = [];
   for(const b of all){
-    // Luôn ưu tiên nạp blob ảnh bìa gốc từ store 'covers' nếu meta đang giữ URL CDN hoặc chưa có blob
-    if(!(b.cover instanceof Blob)){
-      if(coverRefs[b.id] instanceof Blob){
+    // Luôn ưu tiên nạp ảnh bìa gốc từ store 'covers' (chỉ chấp nhận dataURL hoặc Blob > 0 byte)
+    if(!isValidCover(b.cover)){
+      if(isValidCover(coverRefs[b.id])){
         b.cover = coverRefs[b.id];
       } else if(typeof dbGetCover === 'function'){
-        const localBlob = await dbGetCover(b.id);
-        if(localBlob){
-          b.cover = localBlob;
-          coverRefs[b.id] = localBlob;
+        const localCov = await dbGetCover(b.id);
+        if(isValidCover(localCov)){
+          b.cover = localCov;
+          coverRefs[b.id] = localCov;
+        } else {
+          b.cover = null;
         }
       }
     }
@@ -170,16 +240,17 @@ function renderLib(){
   updateSelBar(arr);
   list.innerHTML = arr.map(b=>{
     if(coverRefs[b.id] !== b.cover){
-      if(coverUrls[b.id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[b.id]);
+      const oldUrl = coverUrls[b.id];
+      if(oldUrl?.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
       delete coverUrls[b.id];
       coverRefs[b.id] = b.cover;
-      if(b.cover instanceof Blob) coverUrls[b.id]=URL.createObjectURL(b.cover);
+      if(b.cover instanceof Blob && b.cover.size > 0) coverUrls[b.id]=URL.createObjectURL(b.cover);
       else if(typeof b.cover==='string' && (b.cover.startsWith('data:') || b.cover.startsWith('http'))) coverUrls[b.id]=b.cover;
     }
     const name = b.name || 'Không tên';
     const ch = b.chapter || 0;
     const cv = coverUrls[b.id] ?
-      `<img class="lazy-cov" data-src="${coverUrls[b.id]}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
+      `<img class="lazy-cov" data-bid="${b.id}" data-src="${coverUrls[b.id]}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
       : esc([...name][0]?.toUpperCase()||'?');
     const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
     const isDone = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
@@ -214,11 +285,13 @@ function initCoverObserver(){
     img.src = img.dataset.src;
     img.onload = () => img.classList.remove('lazy-cov');
     img.onerror = () => {
-      // Nếu link ảnh lỗi (ví dụ link CDN 404), fallback về hiển thị chữ cái đầu tên sách
+      // Nếu link ảnh hoặc Blob iOS lỗi, fallback chữ cái đầu và tự phục hồi từ file EPUB local
       const bookEl = img.closest('.book');
+      const bid = img.dataset.bid || bookEl?.dataset.id;
       const bname = bookEl?.querySelector('.bname')?.textContent?.trim() || '?';
       const coverEl = img.closest('.cover');
       if(coverEl) coverEl.textContent = [...bname][0]?.toUpperCase() || '?';
+      if(bid) recoverBookCover(bid);
     };
   };
 
@@ -433,23 +506,24 @@ async function addBlob(blob, fname, prog={}){
   const isFullKw = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
   const now = Date.now();
   const cdnCover = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id) : null;
+  const storableCover = info.cover ? await toStorableCover(info.cover) : null;
   const meta = {
     id, name, size: blob.size,
     added: prog.added || existing?.added || now,
     opened: prog.opened ?? existing?.opened,
-    cover: info.cover || cdnCover,
+    cover: storableCover || cdnCover,
     total,
     chapter: Math.min(prog.chapter ?? existing?.chapter ?? 0, total-1),
     scroll: prog.scroll ?? existing?.scroll ?? 0,
     completed: prog.completed ?? existing?.completed ?? (isFullKw ? true : false),
     fileUpdatedAt: now,
-    coverUpdatedAt: info.cover ? now : 0,
+    coverUpdatedAt: storableCover ? now : 0,
     progressUpdatedAt: prog.progressUpdatedAt || now,
     updatedAt: now
   };
   await idbPutFileLocal(id, blob);
-  if(info.cover && typeof idbPutCoverLocal === 'function'){
-    await idbPutCoverLocal(id, info.cover);
+  if(storableCover && typeof idbPutCoverLocal === 'function'){
+    await idbPutCoverLocal(id, storableCover);
   }
   if(info.chapters && typeof idbPutTocLocal === 'function'){
     await idbPutTocLocal(id, info.chapters);
