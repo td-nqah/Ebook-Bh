@@ -1,7 +1,7 @@
 /* Service worker: cache app shell để chạy offline. Đổi VERSION khi cần ép cập nhật. */
-const VERSION = 'ebh-v58';
+const VERSION = 'ebh-v59';
 const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css',
-  'js/utils.js', 'js/epub.js', 'js/epub.worker.js', 'js/library.js', 'js/reader.js', 'js/backup.js', 'js/supabase.js',
+  'js/utils.js', 'js/epub.js', 'js/epub.worker.js', 'js/library.js', 'js/offline-tts.js', 'js/reader.js', 'js/backup.js', 'js/supabase.js',
   'icons/logo.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,17 @@ self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
   const url = new URL(r.url);
-  if (url.origin !== location.origin) return;
+  if (url.origin !== location.origin) {
+    if (url.hostname === 'cdn.jsdelivr.net' && /onnxruntime-web|piper-wasm/.test(url.pathname)) {
+      e.respondWith(
+        caches.open('ebh-tts-runtime').then(c => c.match(r).then(cached => cached || fetch(r).then(res => {
+          if (res.ok) c.put(r, res.clone());
+          return res;
+        })))
+      );
+    }
+    return;
+  }
 
   if (r.destination === 'style' || r.destination === 'script' || r.destination === 'image') {
     e.respondWith(

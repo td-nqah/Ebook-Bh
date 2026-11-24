@@ -1,7 +1,6 @@
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
 module.exports = async function handler(req, res) {
-  // Cho phép CORS
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
@@ -15,19 +14,22 @@ module.exports = async function handler(req, res) {
   let voice = 'vi-VN-NamMinhNeural';
 
   if (req.method === 'POST') {
-    text = req.body?.text || '';
-    if (req.body?.voice) voice = req.body.voice;
+    let body = req.body;
+    if (typeof body === 'string') {
+      try { body = JSON.parse(body); } catch (e) { body = {}; }
+    }
+    text = body?.text || '';
+    if (body?.voice) voice = body.voice;
   } else {
     text = req.query?.text || '';
     if (req.query?.voice) voice = req.query.voice;
   }
 
-  text = (text || '').trim();
+  text = String(text || '').replace(/\s+/g, ' ').trim();
   if (!text) {
     return res.status(400).json({ error: 'Text is required' });
   }
 
-  // Giới hạn độ dài mỗi lượt
   if (text.length > 500) {
     text = text.slice(0, 500);
   }
@@ -38,13 +40,29 @@ module.exports = async function handler(req, res) {
 
     const { audioStream } = tts.toStream(text);
     const chunks = [];
+    let finished = false;
+
+    const timeoutId = setTimeout(() => {
+      if (!finished && !res.headersSent) {
+        finished = true;
+        try { tts.close(); } catch (e) {}
+        res.status(504).json({ error: 'TTS timeout' });
+      }
+    }, 15000);
 
     audioStream.on('data', chunk => {
       chunks.push(chunk);
     });
 
     audioStream.on('end', () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeoutId);
       const audioBuffer = Buffer.concat(chunks);
+      if (!audioBuffer.length) {
+        if (!res.headersSent) res.status(502).json({ error: 'Empty audio from Edge TTS' });
+        return;
+      }
       res.setHeader('Content-Type', 'audio/mpeg');
       res.setHeader('Content-Length', audioBuffer.length);
       res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
@@ -52,6 +70,9 @@ module.exports = async function handler(req, res) {
     });
 
     audioStream.on('error', err => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeoutId);
       console.error('EdgeTTS stream error:', err);
       if (!res.headersSent) {
         res.status(500).json({ error: 'TTS stream error', details: err.message });
