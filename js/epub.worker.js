@@ -173,6 +173,22 @@ self.onmessage = async (e) => {
       cleanToc.shift();
     }
 
+    // Khử trùng lặp mục cha (VD: Quyển 1, Tập 1...) trỏ cùng href#anchor với chương đầu tiên
+    if (cleanToc.length) {
+      const dedupedToc = [];
+      const seenKeys = new Map();
+      for (const item of cleanToc) {
+        const key = item.href + '#' + (item.anchor || '');
+        if (seenKeys.has(key)) {
+          dedupedToc[seenKeys.get(key)] = item;
+        } else {
+          seenKeys.set(key, dedupedToc.length);
+          dedupedToc.push(item);
+        }
+      }
+      cleanToc = dedupedToc;
+    }
+
     const hasAnchors = cleanToc.some(it => it.anchor);
     let chapterList = [];
     if (cleanToc.length && (hasAnchors || cleanToc.length >= readingSpine.length)) {

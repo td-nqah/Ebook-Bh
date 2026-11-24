@@ -233,6 +233,22 @@ async function parseEpub(zip){
     cleanToc.shift();
   }
 
+  // Khử trùng lặp mục cha (VD: Quyển 1, Tập 1...) trỏ cùng href#anchor với chương đầu tiên
+  if(cleanToc.length){
+    const dedupedToc = [];
+    const seenKeys = new Map();
+    for(const item of cleanToc){
+      const key = item.href + '#' + (item.anchor || '');
+      if(seenKeys.has(key)){
+        dedupedToc[seenKeys.get(key)] = item;
+      } else {
+        seenKeys.set(key, dedupedToc.length);
+        dedupedToc.push(item);
+      }
+    }
+    cleanToc = dedupedToc;
+  }
+
   // Ưu tiên cleanToc nếu có phân đoạn anchor (#id) hoặc số chương chi tiết hơn readingSpine
   const hasAnchors = cleanToc.some(it => it.anchor);
   let chapterList = [];

@@ -139,11 +139,26 @@ async function openBook(id, speak){
       chapters = await dbGetToc(id);
     }
     const info = await parseEpub(zip);
-    // Tự động nâng cấp TOC nếu phiên bản cũ lưu thiếu phân đoạn anchor, ít chương hơn hoặc có tiền tố số thứ tự thừa
+    // Tự động nâng cấp TOC nếu phiên bản cũ lưu thiếu phân đoạn anchor, có mục trùng href#anchor (VD: Quyển 1), hoặc tiền tố thừa
     const hasDirtyPrefix = chapters && chapters.some(c => /^(?:\[?\d+\]?[\s.:\-_]+)(?=(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap|Phần)\b)/iu.test(c.title));
-    if(!chapters || !chapters.length || (!chapters.some(c => c.anchor) && info.chapters.some(c => c.anchor)) || info.chapters.length > chapters.length || hasDirtyPrefix){
+    const hasDupHref = (() => {
+      if(!chapters) return false;
+      const seen = new Set();
+      for(const c of chapters){
+        const k = c.href + '#' + (c.anchor || '');
+        if(seen.has(k)) return true;
+        seen.add(k);
+      }
+      return false;
+    })();
+    if(!chapters || !chapters.length || (!chapters.some(c => c.anchor) && info.chapters.some(c => c.anchor)) || info.chapters.length > chapters.length || hasDirtyPrefix || hasDupHref){
+      const oldCur = chapters && chapters[meta.chapter || 0];
       chapters = info.chapters;
       if(typeof idbPutTocLocal === 'function') await idbPutTocLocal(id, chapters);
+      if(oldCur){
+        const newIdx = chapters.findIndex(c => c.href === oldCur.href && (c.anchor || '') === (oldCur.anchor || ''));
+        if(newIdx >= 0) meta.chapter = newIdx;
+      }
       if(meta.total !== chapters.length){
         meta.total = chapters.length;
         if(meta.chapter >= meta.total) meta.chapter = Math.max(0, meta.total - 1);
