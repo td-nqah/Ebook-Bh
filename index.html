@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#232323">
+<meta name="theme-color" content="#131518">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>E-BookByHeu</title>
@@ -13,7 +13,17 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Lora:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Lora:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+<script>
+(() => {
+  const m = { dark: '#131518', white: '#fafafa', gray: '#eceef1', beige: '#ede5d8' };
+  const t = localStorage.getItem('ebh_theme');
+  if (t && m[t]) {
+    document.documentElement.dataset.theme = t;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', m[t]);
+  }
+})();
+</script>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -81,8 +91,10 @@
       </div>
     </div>
     <div class="menu hidden" id="menu">
+      <div class="r theme-r">Màu nền<div class="theme-swatches"><button type="button" class="swatch" data-theme-opt="dark" title="Tối" aria-label="Màu tối"></button><button type="button" class="swatch" data-theme-opt="white" title="Trắng" aria-label="Màu trắng"></button><button type="button" class="swatch" data-theme-opt="gray" title="Xám rất nhạt" aria-label="Màu xám rất nhạt"></button><button type="button" class="swatch" data-theme-opt="beige" title="Be" aria-label="Màu be"></button></div></div>
       <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1">−</button><span id="vfs"></span><button data-k="fs" data-d="1">+</button></div></div>
       <div class="r">Giãn dòng<div class="step"><button data-k="lh" data-d="-1">−</button><span id="vlh"></span><button data-k="lh" data-d="1">+</button></div></div>
+      <div class="r">Thụt đầu dòng<button type="button" class="mtog on" id="indentBtn" aria-pressed="true">1cm</button></div>
       <div class="r">Font<button type="button" class="msel" id="ffBtn"><span id="ffText">Hệ thống</span><span data-i="updown"></span></button></div>
       <div class="mdd-sub hidden" id="ffList"></div>
       <div class="r">Giọng đọc<button type="button" class="msel" id="voiceBtn"><span id="voiceText">Mặc định</span><span data-i="updown"></span></button></div>

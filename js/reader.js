@@ -22,16 +22,37 @@ const FONTS=[
 let VOICES=[{v:'',t:'Mặc định'}];
 const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":""}');
 if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
+if(typeof S.indent !== 'boolean') S.indent = true;
 function applySet(){
   const d=document.documentElement.style;
   d.setProperty('--fs',S.fs+'px'); d.setProperty('--lh',S.lh);
+  d.setProperty('--indent',S.indent ? '1cm' : '0');
   if(S.ff) d.setProperty('--ff',S.ff);
   $('vfs').textContent=S.fs; $('vlh').textContent=S.lh.toFixed(1);
   if($('ffText')) $('ffText').textContent=(FONTS.find(f=>f.v===S.ff)||FONTS[0]).t;
   if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
+  if($('indentBtn')){
+    $('indentBtn').classList.toggle('on', S.indent);
+    $('indentBtn').setAttribute('aria-pressed', S.indent ? 'true' : 'false');
+    $('indentBtn').textContent = S.indent ? '1cm' : 'Tắt';
+  }
   localStorage.setItem('xt-set',JSON.stringify(S));
 }
 applySet();
+
+function trimParaLeadingSpaces(body){
+  for(const el of body.querySelectorAll('p,div')){
+    if(el.querySelector('p,div,h1,h2,h3,h4,h5,h6,ul,ol,table,blockquote')) continue;
+    const w = (el.ownerDocument || document).createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(!n.nodeValue) continue;
+      if(/^[ \t\r\n\u00a0\u3000]+$/.test(n.nodeValue)){ n.nodeValue = ''; continue; }
+      n.nodeValue = n.nodeValue.replace(/^[ \t\r\n\u00a0\u3000]+/, '');
+      break;
+    }
+  }
+}
 
 let curChapterReq = 0;
 
@@ -192,6 +213,7 @@ async function precacheChapter(idx){
         if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
       }
     }
+    trimParaLeadingSpaces(body);
     if(chapterCache.size >= 4){
       const oldestKey = chapterCache.keys().next().value;
       const oldVal = chapterCache.get(oldestKey);
@@ -316,6 +338,7 @@ async function showChapter(i, scroll=0){
           if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
         }
       }
+      trimParaLeadingSpaces(body);
       newHtml = body.innerHTML;
       if(!body.textContent.trim() && !body.querySelector('img')) newHtml = '<p style="color:var(--muted)">(Chương trống)</p>';
     }catch(e){
@@ -334,6 +357,9 @@ async function showChapter(i, scroll=0){
   const cleanTitle = cleanChapterTitle(ch.title) || ch.title;
   $('ctitle').textContent = cleanTitle;
   box.innerHTML = newHtml;
+  box.classList.remove('ch-fade');
+  void box.offsetWidth;
+  box.classList.add('ch-fade');
   sc.scrollTop = scroll;
   updProgress();
   saveProgress(true);
@@ -492,6 +518,11 @@ $('menu').addEventListener('click',e=>{
   else S.lh=Math.max(1.3,Math.min(2.6,Math.round((S.lh+d*0.1)*10)/10));
   applySet();
 });
+if($('indentBtn')) $('indentBtn').onclick=e=>{
+  e.stopPropagation();
+  S.indent=!S.indent; applySet();
+  toast(S.indent?'Thụt đầu dòng: 1cm':'Đã tắt thụt đầu dòng',1200);
+};
 $('ffBtn').onclick=e=>{ e.stopPropagation(); toggleSubList('ff'); };
 $('voiceBtn').onclick=e=>{ e.stopPropagation(); toggleSubList('voice'); };
 

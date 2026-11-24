@@ -87,10 +87,20 @@ async function restoreFile(file) {
   busy(false); refresh();
 }
 
-// 4. Menu ở nút chevron góc phải header
+// 4. Menu ở nút cài đặt góc phải header
 const menuEl = document.createElement('div');
 menuEl.className = 'pop hidden';
 menuEl.innerHTML = `
+  <div class="theme-block">
+    <div class="theme-label">Màu nền</div>
+    <div class="theme-swatches">
+      <button type="button" class="swatch" data-theme-opt="dark" title="Tối" aria-label="Màu tối"></button>
+      <button type="button" class="swatch" data-theme-opt="white" title="Trắng" aria-label="Màu trắng"></button>
+      <button type="button" class="swatch" data-theme-opt="gray" title="Xám rất nhạt" aria-label="Màu xám rất nhạt"></button>
+      <button type="button" class="swatch" data-theme-opt="beige" title="Be" aria-label="Màu be"></button>
+    </div>
+  </div>
+  <div class="pop-sep"></div>
   <button data-a="prog">Sao lưu tiến độ (nhẹ)</button>
   <button data-a="all">Sao lưu cả sách (.zip)</button>
   <button data-a="restore">Khôi phục từ file</button>
@@ -98,10 +108,11 @@ menuEl.innerHTML = `
   <button data-a="tabs">Ẩn / hiện thanh tab</button>
   <input type="file" id="restoreFile" accept=".json,.zip,application/json,application/zip" hidden>`;
 document.body.appendChild(menuEl);
+if (typeof applyTheme === 'function') applyTheme(localStorage.getItem('ebh_theme') || 'dark', false);
 $('hdrBtn').onclick = e => { e.stopPropagation(); menuEl.classList.toggle('hidden'); };
 document.addEventListener('click', e => { if (!e.target.closest('.pop')) menuEl.classList.add('hidden'); });
 menuEl.addEventListener('click', e => {
-  const a = e.target.closest('button')?.dataset.a; if (!a) return;
+  const a = e.target.closest('button[data-a]')?.dataset.a; if (!a) return;
   menuEl.classList.add('hidden');
   if (a === 'prog') exportProgress();
   else if (a === 'all') exportAll();
