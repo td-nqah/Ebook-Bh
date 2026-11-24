@@ -56,25 +56,48 @@ function trimParaLeadingSpaces(body){
 
 let curChapterReq = 0;
 
+const getReadScroll = () => window.scrollY || document.documentElement.scrollTop || 0;
+const setReadScroll = y => window.scrollTo(0, Math.max(0, y || 0));
+const getReadScrollMax = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+function enterReaderFullscreen(){
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if(standalone) return;
+  const el = document.documentElement;
+  if(el.requestFullscreen && !document.fullscreenElement){
+    el.requestFullscreen().catch(()=>{});
+  }
+}
+function exitReaderFullscreen(){
+  if(document.fullscreenElement && document.exitFullscreen){
+    document.exitFullscreen().catch(()=>{});
+  }
+}
+
 async function openBook(id, speak){
   const meta=books.find(b=>b.id===id);
   if(!meta) return toast('Không tìm thấy thông tin sách');
+  enterReaderFullscreen();
   busy(true,'Đang mở sách...');
   await new Promise(r=>setTimeout(r, 20)); // Nhường nhịp vẽ spinner
   try{
     await loadJSZip();
-    let blob=await dbGetFile(id);
-    if(!blob && typeof cloudGetFile === 'function'){
+    const rawLocal = await dbGetFile(id);
+    let buf = typeof toZipBuffer === 'function' ? await toZipBuffer(rawLocal) : rawLocal;
+    if(buf && !(rawLocal instanceof ArrayBuffer) && typeof idbPutFileLocal === 'function'){
+      idbPutFileLocal(id, buf).catch(()=>{});
+    }
+    if(!buf && typeof cloudGetFile === 'function'){
       busy(true,'Đang tải sách từ Cloud...');
       const res = await cloudGetFile(id);
       if(res?.data){
-        blob = res.data;
-        await idbPutFileLocal(id, blob);
+        buf = typeof toZipBuffer === 'function' ? await toZipBuffer(res.data) : res.data;
+        if(buf) await idbPutFileLocal(id, buf);
       } else if(res?.status === 'offline' || res?.status === 'network_error'){
-        busy(false);
+        busy(false); exitReaderFullscreen();
         return toast('Mất kết nối mạng, chưa thể tải sách từ Cloud. Vui lòng thử lại sau.', 3500);
       } else if(res?.status === 'not_found'){
-        busy(false);
+        busy(false); exitReaderFullscreen();
         if(confirm(`"${meta.name}" không còn tồn tại trên Cloud. Xóa khỏi tủ sách?`)){
           await dbDel(id);
           refresh();
@@ -82,8 +105,8 @@ async function openBook(id, speak){
         return;
       }
     }
-    if(!blob){
-      busy(false);
+    if(!buf){
+      busy(false); exitReaderFullscreen();
       return toast('Không tìm thấy dữ liệu sách trên máy.', 3000);
     }
     // Dọn dẹp RAM của cuốn sách trước đó
@@ -91,7 +114,19 @@ async function openBook(id, speak){
     for(const c of chapterCache.values()) c.imgUrls?.forEach(URL.revokeObjectURL);
     chapterCache.clear();
 
-    const zip = await JSZip.loadAsync(blob);
+    let zip;
+    try{
+      zip = await JSZip.loadAsync(buf);
+    }catch(zipErr){
+      if(typeof cloudGetFile === 'function' && navigator.onLine){
+        const res = await cloudGetFile(id);
+        const fresh = res?.data && (typeof toZipBuffer === 'function' ? await toZipBuffer(res.data) : res.data);
+        if(fresh){
+          await idbPutFileLocal(id, fresh);
+          zip = await JSZip.loadAsync(fresh);
+        } else throw zipErr;
+      } else throw zipErr;
+    }
     let chapters = null;
     if(typeof dbGetToc === 'function'){
       chapters = await dbGetToc(id);
@@ -114,9 +149,11 @@ async function openBook(id, speak){
       if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
     }
     R = { meta, zip, chapters, idx: Math.min(meta.chapter || 0, chapters.length - 1) };
-  }catch(e){ busy(false); return toast('Không mở được sách: '+e.message, 4000); }
+  }catch(e){ busy(false); exitReaderFullscreen(); return toast('Không mở được sách: '+e.message, 4000); }
   busy(false);
   reqWakeLock();
+  document.body.classList.add('reading');
+  $('reader').classList.remove('immersive');
   $('lib').classList.add('hidden'); $('reader').classList.remove('hidden');
   $('rtitle').textContent=meta.name;
   if($('rtitleMini')) $('rtitleMini').textContent=meta.name;
@@ -360,7 +397,7 @@ async function showChapter(i, scroll=0){
   box.classList.remove('ch-fade');
   void box.offsetWidth;
   box.classList.add('ch-fade');
-  sc.scrollTop = scroll;
+  setReadScroll(scroll);
   updProgress();
   saveProgress(true);
 
@@ -391,31 +428,37 @@ async function showChapter(i, scroll=0){
 }
 
 function updProgress(){
-  const sc=$('scroller'), max=sc.scrollHeight-sc.clientHeight;
-  const p=max>0?Math.min(100,Math.round(sc.scrollTop/max*100)):0;
-  $('pbar').style.width=p+'%'; $('ppct').textContent=p+'%';
+  const max = getReadScrollMax();
+  const p = max > 0 ? Math.min(100, Math.round(getReadScroll() / max * 100)) : 0;
+  $('pbar').style.width = p + '%'; $('ppct').textContent = p + '%';
 }
-const saveProgress=(now)=>{ if(!R) return;
-  R.meta.chapter=R.idx; R.meta.scroll=$('scroller').scrollTop; R.meta.opened=Date.now();
+const saveProgress = (now) => { if(!R) return;
+  const sy = getReadScroll();
+  R.meta.chapter = R.idx; R.meta.scroll = sy; R.meta.opened = Date.now();
   if(typeof dbSaveProgress === 'function'){
-    return dbSaveProgress(R.meta.id, R.idx, $('scroller').scrollTop);
+    return dbSaveProgress(R.meta.id, R.idx, sy);
   }
 };
-const saveLater=debounce(saveProgress,500);
-$('scroller').addEventListener('scroll',()=>{ updProgress(); saveLater(); },{passive:true});
-addEventListener('pagehide',()=>saveProgress());
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) saveProgress(); });
+const saveLater = debounce(saveProgress, 500);
+window.addEventListener('scroll', () => { if(!R) return; updProgress(); saveLater(); }, { passive: true });
+addEventListener('pagehide', () => saveProgress());
+document.addEventListener('visibilitychange', () => { if(document.hidden) saveProgress(); });
 
-$('back').onclick=async()=>{
+$('back').onclick = async () => {
   stopTTS(); relWakeLock(); await saveProgress();
-  imgUrls.forEach(URL.revokeObjectURL); imgUrls=[];
+  exitReaderFullscreen();
+  imgUrls.forEach(URL.revokeObjectURL); imgUrls = [];
   for(const c of chapterCache.values()) c.imgUrls?.forEach(URL.revokeObjectURL);
   chapterCache.clear();
-  if(R){ R.zip=null; R=null; }
-  $('reader').classList.add('hidden'); $('lib').classList.remove('hidden'); closeDD(); $('menu').classList.add('hidden'); refresh();
+  if(R){ R.zip = null; R = null; }
+  document.body.classList.remove('reading');
+  $('reader').classList.remove('immersive');
+  $('reader').classList.add('hidden'); $('lib').classList.remove('hidden'); closeDD(); $('menu').classList.add('hidden');
+  setReadScroll(0);
+  refresh();
 };
-$('prev').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx-1); };
-$('next').onclick=()=>{ $('scroller').scrollTop=0; showChapter(R.idx+1); };
+$('prev').onclick = () => { setReadScroll(0); showChapter(R.idx - 1); };
+$('next').onclick = () => { setReadScroll(0); showChapter(R.idx + 1); };
 function setMin(m){
   $('rtop')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
@@ -575,7 +618,7 @@ function startTTS(){
   const next=()=>{
     if(!speaking) return;
     if(k>=parts.length){
-      if(R.idx<R.chapters.length-1){ showChapter(R.idx+1).then(()=>{ $('scroller').scrollTop=0; startTTS(); }); } else stopTTS();
+      if(R.idx<R.chapters.length-1){ showChapter(R.idx+1).then(()=>{ setReadScroll(0); startTTS(); }); } else stopTTS();
       return;
     }
     const u=new SpeechSynthesisUtterance(parts[k++]);
@@ -587,13 +630,26 @@ function startTTS(){
 }
 $('tts').onclick=()=>speaking?stopTTS():startTTS();
 
-// Vuốt ngang / phím ←/→ để chuyển chương
-let tx=0,ty=0;
+// Vuốt ngang / phím ←/→ để chuyển chương + chạm giữa trang để ẩn/hiện thanh công cụ đọc
+let tx=0, ty=0, lastSwipeAt=0;
 $('scroller').addEventListener('touchstart',e=>{ tx=e.touches[0].clientX; ty=e.touches[0].clientY; },{passive:true});
 $('scroller').addEventListener('touchend',e=>{
   const dx=e.changedTouches[0].clientX-tx, dy=e.changedTouches[0].clientY-ty;
-  if(Math.abs(dx)>90 && Math.abs(dy)<45){ dx<0?$('next').click():$('prev').click(); }
+  if(Math.abs(dx)>90 && Math.abs(dy)<45){
+    lastSwipeAt=Date.now();
+    dx<0?$('next').click():$('prev').click();
+  }
 },{passive:true});
+$('scroller').addEventListener('click',e=>{
+  if(!R || Date.now()-lastSwipeAt < 350) return;
+  if(e.target.closest('a,button,input')) return;
+  if(window.getSelection?.().toString()) return;
+  if(!$('dd').classList.contains('hidden') || !$('menu').classList.contains('hidden')){
+    closeDD(); $('menu').classList.add('hidden');
+    return;
+  }
+  $('reader').classList.toggle('immersive');
+});
 addEventListener('keydown',e=>{
   if(!R||/INPUT|SELECT/.test(e.target.tagName)) return;
   if(e.key==='ArrowRight') $('next').click(); else if(e.key==='ArrowLeft') $('prev').click();

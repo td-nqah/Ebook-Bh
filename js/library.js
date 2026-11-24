@@ -8,7 +8,8 @@ const coverFixing = new Set();
 async function ensureCover(b){
   if(b.cover) return b.cover;
   try{
-    const blob = await dbGetFile(b.id);
+    const raw = await dbGetFile(b.id);
+    const blob = typeof toZipBuffer === 'function' ? await toZipBuffer(raw) : raw;
     if(!blob) return null;
     const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
     if(info.cover){
@@ -35,10 +36,11 @@ async function backfillMissingCovers(){
           continue;
         }
       }
-      let blob = await dbGetFile(b.id);
+      const rawLocal = await dbGetFile(b.id);
+      let blob = typeof toZipBuffer === 'function' ? await toZipBuffer(rawLocal) : rawLocal;
       if(!blob && typeof cloudGetFile === 'function') {
         const fileRes = await cloudGetFile(b.id);
-        blob = fileRes?.data || fileRes;
+        blob = typeof toZipBuffer === 'function' ? await toZipBuffer(fileRes?.data) : fileRes?.data;
         if(blob && typeof idbPutFileLocal === 'function') await idbPutFileLocal(b.id, blob);
       }
       if(!blob) continue;
@@ -362,8 +364,43 @@ $('selDel').onclick = async () => {
   sessionStorage.setItem('ebh_pending_toast', `Đã xóa ${ids.length} sách`);
   location.reload();
 };
+const searchField = $('q').closest('.field');
+function openSearch(){
+  if(!searchField) return;
+  searchField.classList.add('open');
+  $('q').focus();
+}
+function maybeCloseSearch(){
+  if(!searchField) return;
+  setTimeout(() => {
+    if(!$('q').value.trim() && document.activeElement !== $('q')){
+      searchField.classList.remove('open');
+    }
+  }, 120);
+}
+if(searchField){
+  searchField.addEventListener('click', e => {
+    if(!searchField.classList.contains('open')){
+      openSearch();
+    }
+  });
+  $('q').addEventListener('focus', () => searchField.classList.add('open'));
+  $('q').addEventListener('blur', maybeCloseSearch);
+  $('q').addEventListener('keydown', e => {
+    if(e.key === 'Escape'){
+      $('q').value = '';
+      renderLib();
+      $('q').blur();
+      searchField.classList.remove('open');
+    }
+  });
+}
 $('q').addEventListener('input', renderLib);
-$('qPaste').onclick = async()=>{ try{ $('q').value=await navigator.clipboard.readText(); renderLib(); }catch(e){ toast('Không đọc được clipboard'); } };
+$('qPaste').onclick = async e => {
+  e.stopPropagation();
+  openSearch();
+  try{ $('q').value=await navigator.clipboard.readText(); renderLib(); }catch(err){ toast('Không đọc được clipboard'); }
+};
 document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
   tab=t.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t)); renderLib();
 });

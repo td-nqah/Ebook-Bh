@@ -182,6 +182,12 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
   transition: background var(--t-med) var(--ease-out), color var(--t-fast) var(--ease-out);
 }
+html:has(body.reading),
+body.reading {
+  height: auto;
+  min-height: 100dvh;
+  overscroll-behavior-y: auto;
+}
 
 ::selection {
   background: var(--accent-soft);
@@ -480,9 +486,57 @@ svg.i {
 
 .tools {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   padding: 14px 16px 8px;
   background: transparent;
+}
+#tools .field {
+  flex: 1 1 0%;
+  min-width: 40px;
+  max-width: 40px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  cursor: pointer;
+  overflow: hidden;
+  transition: max-width 260ms var(--ease-out),
+              padding 220ms var(--ease-out),
+              border-color var(--t-fast) var(--ease-out),
+              background var(--t-fast) var(--ease-out),
+              color var(--t-fast) var(--ease-out);
+}
+#tools .field input,
+#tools .field #qPaste {
+  width: 0;
+  min-width: 0;
+  flex: 0 0 0;
+  opacity: 0;
+  pointer-events: none;
+  padding: 0;
+  overflow: hidden;
+  transition: opacity var(--t-fast) var(--ease-out);
+}
+#tools .field.open {
+  max-width: var(--shell);
+  padding: 0 12px;
+  justify-content: flex-start;
+  gap: 8px;
+  cursor: text;
+}
+#tools .field.open input {
+  flex: 1;
+  width: auto;
+  opacity: 1;
+  pointer-events: auto;
+}
+#tools .field.open #qPaste {
+  width: auto;
+  flex: none;
+  opacity: 1;
+  pointer-events: auto;
+  padding: 4px;
 }
 
 .shelf-stat {
@@ -836,18 +890,26 @@ svg.i {
   opacity: 0.7;
 }
 
-/* ===== MÀN HÌNH 2: ĐỌC ===== */
+/* ===== MÀN HÌNH 2: ĐỌC (Window scroll + Sticky bars + Tap immersive) ===== */
+#reader {
+  position: relative;
+  inset: auto;
+  min-height: 100dvh;
+}
 #reader:not(.hidden) {
   animation: ebh-fade 240ms var(--ease-out) both;
 }
 
 .rtop {
-  position: relative;
+  position: sticky;
+  top: 0;
   background: var(--bar);
   padding-top: var(--sat);
   border-bottom: 1px solid var(--line);
   z-index: 30;
-  transition: background var(--t-med) var(--ease-out);
+  transition: transform 240ms var(--ease-out),
+              opacity 200ms var(--ease-out),
+              background var(--t-med) var(--ease-out);
 }
 .rtop .collapsible {
   display: grid;
@@ -973,9 +1035,7 @@ svg.i {
 
 #scroller {
   flex: 1;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 0 22px 56px;
+  padding: 0 22px 64px;
 }
 #ctitle,
 #content {
@@ -1045,12 +1105,25 @@ svg.i {
 }
 
 .rfoot {
-  position: relative;
+  position: sticky;
+  bottom: 0;
   background: var(--bar);
   border-top: 1px solid var(--line);
   padding-bottom: var(--sab);
   z-index: 6;
-  transition: background var(--t-med) var(--ease-out);
+  transition: transform 240ms var(--ease-out),
+              opacity 200ms var(--ease-out),
+              background var(--t-med) var(--ease-out);
+}
+#reader.immersive .rtop {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+#reader.immersive .rfoot {
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
 }
 .rfoot-nav {
   display: flex;
@@ -1517,7 +1590,8 @@ svg.i {
   }
   .sq:hover,
   .nbtn:hover,
-  .sbtn:hover {
+  .sbtn:hover,
+  #tools .field:not(.open):hover {
     background: var(--card-hover);
     border-color: var(--line-strong);
     color: var(--text);
@@ -1579,10 +1653,13 @@ svg.i {
     transform: none;
   }
   .tab::after,
+  .rtop,
+  .rfoot,
   .rtop .collapsible,
   .ftoggle svg,
   .bar > i,
-  .cover img {
+  .cover img,
+  #tools .field {
     transition-duration: 0.01ms !important;
   }
 }

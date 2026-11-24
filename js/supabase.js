@@ -135,7 +135,10 @@ async function cloudDeleteBook(id){
 async function cloudSaveFile(id, blob){
   if(!sb || !id || !blob) return;
   try{
-    const { error } = await sb.storage.from('epubs').upload(`${id}.epub`, blob, {
+    const uploadData = (blob instanceof ArrayBuffer || ArrayBuffer.isView(blob))
+      ? new Blob([blob], { type: 'application/epub+zip' })
+      : blob;
+    const { error } = await sb.storage.from('epubs').upload(`${id}.epub`, uploadData, {
       upsert: true,
       contentType: 'application/epub+zip'
     });
@@ -321,7 +324,7 @@ async function handleRealtimeChange(payload){
       const remoteScroll = remote.scroll || 0;
       const remoteTime = remote.updatedAt || 0;
       const localTime = R.meta.opened || 0;
-      if(remoteCh > R.idx || (remoteCh === R.idx && remoteTime > localTime && Math.abs(remoteScroll - ($('scroller')?.scrollTop||0)) > 200)){
+      if(remoteCh > R.idx || (remoteCh === R.idx && remoteTime > localTime && Math.abs(remoteScroll - (typeof getReadScroll === 'function' ? getReadScroll() : 0)) > 200)){
         if(typeof toast === 'function') toast(`Đồng bộ từ thiết bị khác: Chương ${remoteCh + 1}`, 2200);
         R.meta.chapter = remoteCh;
         R.meta.scroll = remoteScroll;
@@ -343,8 +346,8 @@ async function handleRealtimeChange(payload){
       await idbPutMetaLocal(remote);
       if(typeof refresh === 'function') refresh();
       if(!(await dbGetFile(remote.id))){
-        const blob = await cloudGetFile(remote.id);
-        if(blob) await idbPutFileLocal(remote.id, blob);
+        const res = await cloudGetFile(remote.id);
+        if(res?.data) await idbPutFileLocal(remote.id, res.data);
       }
     }
   }catch(e){

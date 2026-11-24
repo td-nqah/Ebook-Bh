@@ -48,8 +48,12 @@ async function exportAll() {
     z.file('meta.json', JSON.stringify({ app: 'EBH', v: 1, books: books.map(progOf) }));
     for (let i = 0; i < books.length; i++) {
       let b = await dbGetFile(books[i].id);
-      if (!b && typeof cloudGetFile === 'function') b = await cloudGetFile(books[i].id);
-      if (b) z.file(`books/${i}.epub`, b);
+      if (!b && typeof cloudGetFile === 'function') {
+        const res = await cloudGetFile(books[i].id);
+        b = res?.data;
+      }
+      const buf = typeof toZipBuffer === 'function' ? await toZipBuffer(b) : b;
+      if (buf) z.file(`books/${i}.epub`, buf);
     }
     const blob = await z.generateAsync({ type: 'blob', compression: 'STORE' });
     busy(false);

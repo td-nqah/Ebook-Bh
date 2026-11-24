@@ -20,9 +20,23 @@ async function idb(store, mode, fn){
     tx.oncomplete = () => res(rq?.result); tx.onerror = tx.onabort = () => rej(tx.error);
   });
 }
+async function toZipBuffer(raw){
+  const v = (raw && typeof raw === 'object' && !(raw instanceof Blob) && !(raw instanceof ArrayBuffer) && !ArrayBuffer.isView(raw) && 'data' in raw) ? raw.data : raw;
+  if(!v) return null;
+  if(v instanceof ArrayBuffer) return v;
+  if(ArrayBuffer.isView(v)) return v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength);
+  if(typeof v.arrayBuffer === 'function'){
+    try{ return await v.arrayBuffer(); }catch(e){ return null; }
+  }
+  return null;
+}
 const dbAll = () => idb('books','readonly',s=>s.getAll());
 const idbPutMetaLocal = m => idb('books','readwrite',s=>s.put(m));
-const idbPutFileLocal = (id,b) => idb('files','readwrite',s=>s.put(b,id));
+const idbPutFileLocal = async (id,b) => {
+  const buf = await toZipBuffer(b);
+  if(!buf) return;
+  return idb('files','readwrite',s=>s.put(buf,id));
+};
 const idbPutCoverLocal = (id,blob) => idb('covers','readwrite',s=>s.put(blob,id));
 const dbGetCover = id => idb('covers','readonly',s=>s.get(id));
 const idbPutTocLocal = (id,toc) => idb('tocs','readwrite',s=>s.put(toc,id));
@@ -281,7 +295,8 @@ function initEpubWorker(){
 // shortcut: ưu tiên Web Worker xử lý ngầm, nếu lỗi tự fallback về main thread
 async function parseEpubFast(blob, zipInstance){
   const w = initEpubWorker();
-  if(w && blob instanceof Blob){
+  const workerInput = blob instanceof Blob ? blob : (blob instanceof ArrayBuffer ? new Blob([blob], { type: 'application/epub+zip' }) : null);
+  if(w && workerInput){
     try{
       const reqId = ++reqCounter;
       const resPromise = new Promise((res, rej) => {
@@ -293,7 +308,7 @@ async function parseEpubFast(blob, zipInstance){
           }
         }, 8000);
       });
-      w.postMessage({ reqId, blob });
+      w.postMessage({ reqId, blob: workerInput });
       const data = await resPromise;
       let cover = null;
       if(data.coverBuffer){
