@@ -19,8 +19,12 @@ const FONTS=[
   {v:"Georgia,'Songti SC','Noto Serif',serif",t:'Serif'},
   {v:"ui-monospace,Menlo,Consolas,monospace",t:'Mono'}
 ];
-let VOICES=[{v:'',t:'Mặc định'}];
-const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":""}');
+let VOICES=[
+  {v:'edge:vi-VN-NamMinhNeural',t:'Nam Minh (Trầm ấm - AI Neural)',ai:true},
+  {v:'edge:vi-VN-HoaiMyNeural',t:'Hoài My (Truyền cảm - AI Neural)',ai:true},
+  {v:'',t:'Mặc định thiết bị'}
+];
+const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":"","voice":"edge:vi-VN-NamMinhNeural"}');
 if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
 if(typeof S.indent !== 'boolean') S.indent = true;
 function applySet(){
@@ -587,43 +591,152 @@ $('voiceList').addEventListener('click',e=>{
 });
 if($('trans')) $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 
-// Nạp danh sách giọng đọc có sẵn trên thiết bị/trình duyệt
+// Nạp danh sách giọng đọc: Ưu tiên AI Neural (Nam Minh trầm ấm, Hoài My), sau đó nạp thêm giọng của thiết bị
 function loadVoices(){
-  if(!('speechSynthesis' in window)) return;
+  const baseVoices = [
+    {v:'edge:vi-VN-NamMinhNeural',t:'Nam Minh (Trầm ấm - AI Neural)',ai:true},
+    {v:'edge:vi-VN-HoaiMyNeural',t:'Hoài My (Truyền cảm - AI Neural)',ai:true},
+    {v:'',t:'Mặc định thiết bị'}
+  ];
+  if(!('speechSynthesis' in window)){
+    VOICES = baseVoices;
+    if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
+    return;
+  }
   const list=speechSynthesis.getVoices()
     .filter(v=>/^vi/i.test(v.lang))
     .sort((a,b)=>a.name.localeCompare(b.name));
-  VOICES=[{v:'',t:'Mặc định'},...list.map(v=>({v:v.voiceURI,t:v.name}))];
+  VOICES=[...baseVoices, ...list.map(v=>({v:v.voiceURI,t:v.name}))];
   if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
 }
 if('speechSynthesis' in window){
   loadVoices();
   speechSynthesis.onvoiceschanged=loadVoices;
+} else {
+  loadVoices();
 }
 
-// Đọc to bằng speechSynthesis (cắt câu, tự sang chương kế)
+// Trình phát TTS (Hỗ trợ cả Edge Neural Stream qua /api/tts và Web Speech API nội bộ)
 let speaking=false;
-function stopTTS(){ speaking=false; try{speechSynthesis.cancel();}catch(e){} $('tts')?.classList.remove('on'); }
-function startTTS(){
-  if(!('speechSynthesis' in window)) return toast('Thiết bị không hỗ trợ đọc to');
-  const text=$('content').innerText.trim(); if(!text) return;
-  const chunks=text.match(/[^。！？.!?\n]+[。！？.!?]*/g)?.map(s=>s.trim()).filter(Boolean)||[text];
+let edgeAudio=null;
+let ttsAbortCtrl=null;
+
+function stopTTS(){
+  speaking=false;
+  if(ttsAbortCtrl){ try{ ttsAbortCtrl.abort(); }catch(e){} ttsAbortCtrl=null; }
+  if(edgeAudio){
+    try{ edgeAudio.pause(); edgeAudio.src=''; edgeAudio.load(); }catch(e){}
+    edgeAudio=null;
+  }
+  try{ speechSynthesis.cancel(); }catch(e){}
+  $('tts')?.classList.remove('on');
+}
+
+async function startTTS(){
+  const text=$('content').innerText.trim();
+  if(!text) return toast('Không có nội dung văn bản để đọc');
+  
+  stopTTS();
+  speaking=true;
+  $('tts')?.classList.add('on');
+  
+  const pickedVoiceKey = S.voice !== undefined ? S.voice : 'edge:vi-VN-NamMinhNeural';
+  const isEdge = pickedVoiceKey.startsWith('edge:');
+
+  if(isEdge){
+    // Đọc bằng AI Neural (Nam Minh / Hoài My)
+    const voiceName = pickedVoiceKey.replace('edge:', '');
+    // Chia đoạn văn hợp lý (khoảng 150-250 ký tự mỗi đoạn để stream nhanh không nghẽn)
+    const rawChunks = text.match(/[^。！？.!?\n]+[。！？.!?]*/g)?.map(s=>s.trim()).filter(Boolean)||[text];
+    const parts=[]; let cur='';
+    for(const c of rawChunks){
+      if((cur + ' ' + c).length > 220){
+        if(cur) parts.push(cur);
+        cur = c;
+      } else {
+        cur = cur ? cur + ' ' + c : c;
+      }
+    }
+    if(cur) parts.push(cur);
+
+    let k = 0;
+    ttsAbortCtrl = new AbortController();
+
+    const playNextEdge = async () => {
+      if(!speaking) return;
+      if(k >= parts.length){
+        if(R && R.idx < R.chapters.length - 1){
+          showChapter(R.idx + 1).then(()=>{ setReadScroll(0); startTTS(); });
+        } else {
+          stopTTS();
+        }
+        return;
+      }
+
+      const chunkText = parts[k++];
+      try {
+        const res = await fetch(`/api/tts?voice=${encodeURIComponent(voiceName)}&text=${encodeURIComponent(chunkText)}`, {
+          signal: ttsAbortCtrl?.signal
+        });
+        if(!res.ok) throw new Error('API TTS error ' + res.status);
+        const blob = await res.blob();
+        if(!speaking) return;
+
+        const audioUrl = URL.createObjectURL(blob);
+        edgeAudio = new Audio(audioUrl);
+        edgeAudio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          edgeAudio = null;
+          playNextEdge();
+        };
+        edgeAudio.onerror = () => {
+          URL.revokeObjectURL(audioUrl);
+          edgeAudio = null;
+          if(speaking) playNextEdge();
+        };
+        await edgeAudio.play();
+      } catch (err) {
+        if(!speaking) return;
+        console.warn('Lỗi tải Edge TTS, chuyển sang fallback Web Speech:', err);
+        // Fallback sang Web Speech nếu mất mạng hoặc API lỗi
+        startNativeTTS(text, parts.slice(k-1));
+      }
+    };
+
+    playNextEdge();
+  } else {
+    // Đọc bằng Web Speech API có sẵn trên máy
+    startNativeTTS(text);
+  }
+}
+
+function startNativeTTS(fullText, remainingParts){
+  if(!('speechSynthesis' in window)){
+    stopTTS();
+    return toast('Trình duyệt không hỗ trợ Web Speech API');
+  }
+  const chunks = remainingParts || fullText.match(/[^。！？.!?\n]+[。！？.!?]*/g)?.map(s=>s.trim()).filter(Boolean) || [fullText];
   const parts=[]; let cur='';
-  for(const c of chunks){ if((cur+c).length>180){ if(cur) parts.push(cur); cur=c; } else cur+=' '+c; }
+  for(const c of chunks){
+    if((cur+c).length > 180){ if(cur) parts.push(cur); cur=c; } else cur+=' '+c;
+  }
   if(cur) parts.push(cur);
-  speechSynthesis.cancel(); speaking=true; $('tts').classList.add('on');
-  const lang=/[\u4e00-\u9fff]/.test(text)?'zh-CN':'vi-VN';
-  const pickedVoice=S.voice && speechSynthesis.getVoices().find(v=>v.voiceURI===S.voice||v.name===S.voice);
+
+  const lang = /[\u4e00-\u9fff]/.test(fullText) ? 'zh-CN' : 'vi-VN';
+  const pickedVoice = S.voice && speechSynthesis.getVoices().find(v=>v.voiceURI===S.voice||v.name===S.voice);
   let k=0;
   const next=()=>{
     if(!speaking) return;
     if(k>=parts.length){
-      if(R.idx<R.chapters.length-1){ showChapter(R.idx+1).then(()=>{ setReadScroll(0); startTTS(); }); } else stopTTS();
+      if(R && R.idx<R.chapters.length-1){
+        showChapter(R.idx+1).then(()=>{ setReadScroll(0); startTTS(); });
+      } else stopTTS();
       return;
     }
     const u=new SpeechSynthesisUtterance(parts[k++]);
     if(pickedVoice){ u.voice=pickedVoice; u.lang=pickedVoice.lang; } else u.lang=lang;
-    u.onend=next; u.onerror=()=>{ if(speaking) next(); };
+    u.onend=next;
+    u.onerror=()=>{ if(speaking) next(); };
     speechSynthesis.speak(u);
   };
   next();

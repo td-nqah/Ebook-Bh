@@ -1,0 +1,9 @@
+{
+  "name": "ebookbyheu",
+  "version": "1.0.0",
+  "description": "PWA Doc EPUB",
+  "private": true,
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
+}
