@@ -737,41 +737,6 @@ async function addFiles(files){
 }
 $('addFile').onclick=()=>$('file').click();
 $('file').onchange=e=>{ addFiles([...e.target.files]); e.target.value=''; };
-// Bộ lọc sắp xếp (Mặc định, Tên, Ngày thêm)
-function updateSortMenuUI(){
-  const menu = $('sortFilterMenu');
-  if(!menu) return;
-  menu.querySelectorAll('button[data-sort]').forEach(btn => {
-    const isCur = btn.dataset.sort === currentSort;
-    btn.classList.toggle('cur', isCur);
-    const ck = btn.querySelector('.pop-ck');
-    if(ck) ck.innerHTML = isCur ? ic('check') : '';
-  });
-}
-$('sortFilterBtn').onclick = e => {
-  e.stopPropagation();
-  updateSortMenuUI();
-  $('sortFilterMenu').classList.toggle('hidden');
-};
-$('sortFilterMenu').addEventListener('click', e => {
-  const btn = e.target.closest('button[data-sort]');
-  if(!btn) return;
-  const sort = btn.dataset.sort;
-  currentSort = sort;
-  localStorage.setItem('ebh_sort', sort);
-  updateSortMenuUI();
-  $('sortFilterMenu').classList.add('hidden');
-  books = sortBooks(books);
-  renderLib();
-  const sortNames = { default: 'Mặc định (Đọc gần đây)', name: 'Tên sách (A → Z)', date: 'Ngày thêm mới nhất' };
-  toast(`Sắp xếp: ${sortNames[sort] || sort}`, 1400);
-});
-document.addEventListener('click', e => {
-  if(!e.target.closest('#sortFilterMenu, #sortFilterBtn')){
-    $('sortFilterMenu')?.classList.add('hidden');
-  }
-});
-
 // Trạng thái mạng thông minh (Network Status Pill)
 function updateNetStatus(){
   const pill = $('netPill');
