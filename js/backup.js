@@ -102,9 +102,11 @@ menuEl.innerHTML = `
       <button type="button" class="swatch" data-theme-opt="white" title="Trắng" aria-label="Màu trắng"></button>
       <button type="button" class="swatch" data-theme-opt="gray" title="Xám rất nhạt" aria-label="Màu xám rất nhạt"></button>
       <button type="button" class="swatch" data-theme-opt="beige" title="Be" aria-label="Màu be"></button>
+      <button type="button" class="swatch" data-theme-opt="sand" title="Vàng cát" aria-label="Màu vàng cát"></button>
     </div>
   </div>
   <div class="pop-sep"></div>
+  <button data-a="reload">Tải lại trang</button>
   <button data-a="prog">Sao lưu tiến độ (nhẹ)</button>
   <button data-a="all">Sao lưu cả sách (.zip)</button>
   <button data-a="restore">Khôi phục từ file</button>
@@ -118,7 +120,8 @@ document.addEventListener('click', e => { if (!e.target.closest('.pop')) menuEl.
 menuEl.addEventListener('click', e => {
   const a = e.target.closest('button[data-a]')?.dataset.a; if (!a) return;
   menuEl.classList.add('hidden');
-  if (a === 'prog') exportProgress();
+  if (a === 'reload') location.reload();
+  else if (a === 'prog') exportProgress();
   else if (a === 'all') exportAll();
   else if (a === 'restore') $('restoreFile').click();
   else if (a === 'install') installApp();

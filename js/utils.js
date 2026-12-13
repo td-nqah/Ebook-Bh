@@ -85,7 +85,8 @@ const THEMES = {
   dark: { name: 'Tối', bar: '#131518' },
   white: { name: 'Trắng', bar: '#fafafa' },
   gray: { name: 'Xám rất nhạt', bar: '#eceef1' },
-  beige: { name: 'Màu be', bar: '#ede5d8' }
+  beige: { name: 'Màu be', bar: '#ede5d8' },
+  sand: { name: 'Vàng cát', bar: '#e0ceb7' }
 };
 
 function applyTheme(id, notify = false) {

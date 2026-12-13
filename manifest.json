@@ -1,6 +1,6 @@
 {
-  "name": "E-BookByHeu",
-  "short_name": "E-BookByHeu",
+  "name": "HeuBook",
+  "short_name": "HeuBook",
   "description": "Đọc truyện EPUB, chỉ dark mode",
   "start_url": "./index.html",
   "scope": "./",
