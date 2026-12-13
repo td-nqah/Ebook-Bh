@@ -7,6 +7,44 @@ const coverFixing = new Set();
 const coverRecovered = new Set();
 let downloadedIds = new Set();
 const downloadingIds = new Set();
+let showArchived = false;
+let menuBookId = null;
+
+const bookMenuEl = document.createElement('div');
+bookMenuEl.id = 'bookMenu';
+bookMenuEl.className = 'pop book-menu hidden';
+bookMenuEl.innerHTML = `
+  <button type="button" data-bact="pin">${ic('pin', 14)}<span>Ghim</span></button>
+  <button type="button" data-bact="archive">${ic('archive', 14)}<span>Lưu trữ</span></button>
+  <button type="button" class="danger" data-bact="del">${ic('x', 14)}<span>Xóa</span></button>`;
+document.body.appendChild(bookMenuEl);
+
+function closeBookMenu(){
+  menuBookId = null;
+  bookMenuEl.classList.add('hidden');
+}
+
+function openBookMenu(id, btn){
+  const b = books.find(x => x.id === id);
+  if(!b) return;
+  if(menuBookId === id && !bookMenuEl.classList.contains('hidden')){
+    closeBookMenu();
+    return;
+  }
+  menuBookId = id;
+  const pinSpan = bookMenuEl.querySelector('[data-bact="pin"] span');
+  const archSpan = bookMenuEl.querySelector('[data-bact="archive"] span');
+  if(pinSpan) pinSpan.textContent = b.pinned ? 'Bỏ ghim' : 'Ghim';
+  if(archSpan) archSpan.textContent = b.archived ? 'Bỏ lưu trữ' : 'Lưu trữ';
+  bookMenuEl.classList.remove('hidden');
+  const r = btn.getBoundingClientRect();
+  const mw = bookMenuEl.offsetWidth || 160;
+  const mh = bookMenuEl.offsetHeight || 130;
+  const left = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8));
+  const top = (r.bottom + 6 + mh > window.innerHeight - 8) ? Math.max(8, r.top - mh - 6) : r.bottom + 6;
+  bookMenuEl.style.left = left + 'px';
+  bookMenuEl.style.top = top + 'px';
+}
 
 function isValidCover(c){
   if(typeof c === 'string') return c.startsWith('data:image/');
@@ -345,7 +383,9 @@ function renderLib(){
     list.innerHTML=`<div class="empty">${ic('book')}<div>${kw?'Không tìm thấy sách nào.':'Tủ sách trống.<br>Nhấn nút thêm file để nhập EPUB.'}</div></div>`; return;
   }
   updateSelBar(arr);
-  list.innerHTML = arr.map(b=>{
+  const activeArr = kw ? arr : arr.filter(b => !b.archived);
+  const archivedArr = kw ? [] : arr.filter(b => b.archived);
+  const renderShelfCard = b => {
     if(coverRefs[b.id] !== b.cover){
       const oldUrl = coverUrls[b.id];
       if(oldUrl?.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
@@ -364,13 +404,14 @@ function renderLib(){
     const isSel = selectMode && selectedIds.has(b.id);
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
     const isPinned = !!b.pinned;
+    const pinTag = isPinned ? `<span class="pin-tag" title="Đã ghim">${ic('pinFill', 12)}</span>` : '';
     return `<div class="book${isSel?' selected':''}${isPinned?' pinned':''}" data-id="${b.id}">
       ${chk}
       <div class="cover">${cv}</div>
       <div class="binfo">
         <div class="bname-row">
-          <div class="bname">${esc(name)}</div>
-          <button class="pin-btn${isPinned?' pinned':''}" data-act="pin" title="${isPinned?'Bỏ ghim sách':'Ghim lên đầu tủ sách'}" aria-label="Ghim">${ic(isPinned?'pinFill':'pin')}</button>
+          <div class="bname">${pinTag}${esc(name)}</div>
+          <button class="more-btn" data-act="menu" title="Tùy chọn" aria-label="Tùy chọn">${ic('dots', 16)}</button>
         </div>
         <div class="meta"><span class="badge ${isDone?'done':'doing'}">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
@@ -380,7 +421,13 @@ function renderLib(){
         <button class="swipe-btn del" data-act="del" aria-label="Xóa">${ic('x')}<span>Xóa</span></button>
       </div>
     </div>`;
-  }).join('');
+  };
+  let html = activeArr.map(renderShelfCard).join('');
+  if(archivedArr.length){
+    html += `<button type="button" class="arch-toggle" data-act="toggle-arch">${ic('archive', 14)}<span>Đã lưu trữ (${archivedArr.length})</span>${ic(showArchived?'chevU':'chevD', 14)}</button>`;
+    if(showArchived) html += archivedArr.map(renderShelfCard).join('');
+  }
+  list.innerHTML = html;
   initCoverObserver();
 }
 
@@ -466,8 +513,19 @@ $('list').addEventListener('touchend', e => {
 }, { passive: true });
 
 $('list').addEventListener('click', async e=>{
+  const toggleBtn = e.target.closest('[data-act="toggle-arch"]');
+  if(toggleBtn){
+    showArchived = !showArchived;
+    renderLib();
+    return;
+  }
   const row=e.target.closest('.book'); if(!row) return;
-  const id=row.dataset.id, act=e.target.closest('[data-act]')?.dataset.act;
+  const id=row.dataset.id, actBtn=e.target.closest('[data-act]'), act=actBtn?.dataset.act;
+  if(act==='menu'){
+    e.stopPropagation();
+    openBookMenu(id, actBtn);
+    return;
+  }
   if(activeSwiped && activeSwiped === row && !act){
     activeSwiped.style.transform = '';
     activeSwiped.classList.remove('swiped');
@@ -547,6 +605,40 @@ $('list').addEventListener('click', async e=>{
     }
   } else openBook(id, act==='tts');
 });
+document.addEventListener('click', e => {
+  if(!e.target.closest('#bookMenu, [data-act="menu"]')) closeBookMenu();
+});
+window.addEventListener('scroll', closeBookMenu, { passive: true });
+bookMenuEl.addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-bact]');
+  if(!btn || !menuBookId) return;
+  const act = btn.dataset.bact;
+  const id = menuBookId;
+  closeBookMenu();
+  const b = books.find(x => x.id === id);
+  if(!b) return;
+  if(act === 'pin'){
+    b.pinned = !b.pinned;
+    await dbPutMeta(b);
+    books = sortBooks(books);
+    renderLib();
+    toast(b.pinned ? 'Đã ghim lên đầu' : 'Đã bỏ ghim', 1400);
+  } else if(act === 'archive'){
+    b.archived = !b.archived;
+    await dbPutMeta(b);
+    renderLib();
+    toast(b.archived ? 'Đã chuyển vào Lưu trữ' : 'Đã bỏ lưu trữ', 1400);
+  } else if(act === 'del'){
+    if(confirm(`Gỡ "${b.name||'sách này'}" khỏi Tủ sách offline?\n(Sách vẫn còn trên Thư viện để tải lại sau.)`)){
+      await idbDelLocal(id);
+      if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
+      delete coverUrls[id];
+      toast(`Đã gỡ "${b.name||'sách'}" khỏi Tủ sách offline`, 2000);
+      await refresh();
+    }
+  }
+});
+
 $('selModeBtn').onclick = () => {
   if(tab!=='shelf') return;
   if(!books.length) return toast('Tủ sách trống');

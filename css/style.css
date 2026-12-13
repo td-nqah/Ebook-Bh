@@ -695,6 +695,58 @@ svg.i {
   width: 13px;
   height: 13px;
 }
+.more-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-s);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+.more-btn:active {
+  transform: scale(0.92);
+  background: var(--hover-tint);
+}
+.pin-tag {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+.book-menu {
+  position: fixed;
+  min-width: 155px;
+  z-index: 90;
+}
+.book-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.book-menu button.danger {
+  color: var(--danger);
+}
+.arch-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 14px;
+  margin-top: 4px;
+  border-radius: var(--r);
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+}
+.arch-toggle:active {
+  background: var(--hover-tint);
+}
 
 /* Swipe actions aligned to -140px matching library.js */
 .swipe-actions {
