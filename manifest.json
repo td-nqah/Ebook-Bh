@@ -1,7 +1,7 @@
 {
   "name": "Ebook-Bh",
   "short_name": "Ebook-Bh",
-  "description": "Đọc truyện EPUB, chỉ dark mode",
+  "description": "Đọc truyện EPUB offline & đồng bộ Cloud",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

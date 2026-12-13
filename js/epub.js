@@ -61,11 +61,6 @@ const dbSaveProgress = async (id, chapter, scroll) => {
     cloudSaveProgress(id, chapter, scroll, now).catch(()=>{});
   }
 };
-const dbPutFile = (id,b) => {
-  const p = idbPutFileLocal(id,b);
-  if(typeof cloudSaveFile === 'function') p.then(()=>cloudSaveFile(id,b)).catch(()=>{});
-  return p;
-};
 const dbGetFile = id => idb('files','readonly',s=>s.get(id));
 const idbDelLocal = async id => {
   await idb('books','readwrite',s=>s.delete(id));

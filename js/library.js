@@ -98,23 +98,6 @@ async function recoverBookCover(id){
   }catch(e){}
 }
 
-async function ensureCover(b){
-  if(isValidCover(b.cover)) return b.cover;
-  try{
-    const raw = await dbGetFile(b.id);
-    const blob = typeof toZipBuffer === 'function' ? await toZipBuffer(raw) : raw;
-    if(!blob) return null;
-    const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
-    if(info.cover){
-      const storable = await toStorableCover(info.cover);
-      b.cover = storable || info.cover;
-      await dbPutMeta(b).catch(()=>{});
-      return b.cover;
-    }
-  }catch(e){}
-  return null;
-}
-
 async function backfillMissingCovers(){
   for(const b of books){
     if(isValidCover(b.cover) || coverFixing.has(b.id)) continue;
