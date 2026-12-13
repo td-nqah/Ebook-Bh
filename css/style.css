@@ -452,6 +452,14 @@ svg.i {
   font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--heading);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.brand h1 svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
 }
 
 .nav-row {
