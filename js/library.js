@@ -1,5 +1,5 @@
 /* ============ TỦ SÁCH ============ */
-let books=[], tab='shelf', selectMode=false, currentSort=localStorage.getItem('ebh_sort') || 'default';
+let books=[], tab='shelf', selectMode=false, currentSort='default';
 const selectedIds = new Set();
 const coverUrls = {};
 const coverRefs = {};

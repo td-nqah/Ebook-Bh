@@ -248,23 +248,36 @@ async function syncWithCloud(){
         continue;
       }
       if(!hasLocalFile) continue;
-      // Hòa giải xung đột Whispersync: ưu tiên chương đọc xa hơn hoặc timestamp mới hơn
+      // Hòa giải xung đột Whispersync: ưu tiên chương đọc xa hơn, timestamp/lượt mở mới hơn, và giữ ngày thêm gốc
       const cloudFurther = (cb.chapter || 0) > (lb?.chapter || 0);
       const cloudNewer = (cb.updatedAt || 0) > (lb?.updatedAt || 0);
-      if(!lb || cloudFurther || cloudNewer){
+      const cloudOpenedNewer = (cb.opened || 0) > (lb?.opened || 0);
+      const cloudEarlierAdded = !!(cb.added && lb?.added && cb.added < lb.added);
+      if(!lb || cloudFurther || cloudNewer || cloudOpenedNewer || cloudEarlierAdded){
         metaChanged = true;
-        if(typeof cb.cover === 'string' && cb.cover.startsWith('data:')){
-          const blob = await dataUrlToBlob(cb.cover);
-          if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, blob);
-          cb.cover = blob || cb.cover;
-        }else if(typeof cb.cover === 'string' && cb.cover.startsWith('http')){
-          // Giữ nguyên CDN URL
-        }else if(!(cb.cover instanceof Blob)){
-          cb.cover = null;
+        const merged = { ...(lb || {}), ...cb };
+        if(lb && !cloudFurther && !cloudNewer){
+          merged.chapter = lb.chapter;
+          merged.scroll = lb.scroll;
+          merged.pinned = lb.pinned;
+          merged.archived = lb.archived;
+          merged.updatedAt = Math.max(lb.updatedAt || 0, cb.updatedAt || 0);
         }
-        if(!cb.cover && (lb?.cover || coverRefs[id])) cb.cover = lb?.cover || coverRefs[id];
-        if(!cb.cover) cb.cover = getCloudCoverUrl(id);
-        await idbPutMetaLocal(cb);
+        merged.opened = Math.max(lb?.opened || 0, cb.opened || 0);
+        if(lb?.added && cb.added) merged.added = Math.min(lb.added, cb.added);
+        if(typeof merged.cover === 'string' && merged.cover.startsWith('data:')){
+          const blob = await dataUrlToBlob(merged.cover);
+          if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, blob);
+          merged.cover = blob || merged.cover;
+        }else if(typeof merged.cover === 'string' && merged.cover.startsWith('http')){
+          // Giữ nguyên CDN URL
+        }else if(!(merged.cover instanceof Blob)){
+          merged.cover = null;
+        }
+        if(!merged.cover && (lb?.cover || coverRefs[id])) merged.cover = lb?.cover || coverRefs[id];
+        if(!merged.cover) merged.cover = getCloudCoverUrl(id);
+        await idbPutMetaLocal(merged);
+        localMap[id] = merged;
       }
     }
 
@@ -281,11 +294,12 @@ async function syncWithCloud(){
         const reAdded = localFileKeySet.has(lb.id) && (lb.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
-      const needMetaUpload = !cb || ((lb.updatedAt || 0) > (cb.updatedAt || 0)) || ((lb.chapter || 0) > (cb.chapter || 0));
+      const curLocal = localMap[lb.id];
+      const needMetaUpload = !cb || ((curLocal.updatedAt || 0) > (cb.updatedAt || 0)) || ((curLocal.chapter || 0) > (cb.chapter || 0)) || ((curLocal.opened || 0) > (cb.opened || 0)) || (curLocal.added && cb.added && curLocal.added < cb.added);
       if(needMetaUpload){
-        await cloudSaveMeta(lb);
-        const idx = cloudCatalog.findIndex(x => x.id === lb.id);
-        const catItem = { ...lb, cover: getCloudCoverUrl(lb.id) };
+        await cloudSaveMeta(curLocal);
+        const idx = cloudCatalog.findIndex(x => x.id === curLocal.id);
+        const catItem = { ...curLocal, cover: getCloudCoverUrl(curLocal.id) };
         if(idx >= 0) cloudCatalog[idx] = catItem;
         else cloudCatalog.push(catItem);
         catalogDirty = true;
