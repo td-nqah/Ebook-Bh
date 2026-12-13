@@ -176,6 +176,17 @@ function sortBooks(list){
 }
 
 async function refresh(){
+  if(!localStorage.getItem('ebh_cleanup_bulk_v1')){
+    try{
+      const preAll = await dbAll();
+      for(const b of preAll){
+        if(b && b.added >= 1797163880000 && b.added <= 1797163950000 && !b.opened && !b.localDownloaded){
+          await idbDelLocal(b.id);
+        }
+      }
+      localStorage.setItem('ebh_cleanup_bulk_v1', '1');
+    }catch(e){}
+  }
   const fileKeys = typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : [];
   downloadedIds = new Set(fileKeys);
   const all = await dbAll();
@@ -243,7 +254,8 @@ async function downloadFromCloud(id){
       total: info?.chapters?.length || cb.total || 0,
       size: buf.byteLength || cb.size || 0,
       added: cb.added || now,
-      updatedAt: cb.updatedAt || now
+      updatedAt: cb.updatedAt || now,
+      localDownloaded: true
     };
     await idbPutMetaLocal(meta);
     toast(`Đã tải "${meta.name || 'sách'}" về Tủ sách offline!`, 2200);
@@ -753,7 +765,8 @@ async function addBlob(blob, fname, prog={}){
     fileUpdatedAt: now,
     coverUpdatedAt: storableCover ? now : 0,
     progressUpdatedAt: prog.progressUpdatedAt || now,
-    updatedAt: now
+    updatedAt: now,
+    localDownloaded: true
   };
   await idbPutFileLocal(id, blob);
   if(storableCover && typeof idbPutCoverLocal === 'function'){

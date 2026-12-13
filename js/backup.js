@@ -120,7 +120,13 @@ document.addEventListener('click', e => { if (!e.target.closest('.pop')) menuEl.
 menuEl.addEventListener('click', e => {
   const a = e.target.closest('button[data-a]')?.dataset.a; if (!a) return;
   menuEl.classList.add('hidden');
-  if (a === 'reload') location.reload();
+  if (a === 'reload') {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => Promise.all(regs.map(r => r.update()))).catch(()=>{}).finally(() => location.reload());
+    } else {
+      location.reload();
+    }
+  }
   else if (a === 'prog') exportProgress();
   else if (a === 'all') exportAll();
   else if (a === 'restore') $('restoreFile').click();
