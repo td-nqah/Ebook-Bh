@@ -395,7 +395,57 @@ async function handleRealtimeChange(payload){
   }
 }
 
+const SUPABASE_STORAGE_LIMIT = 1024 * 1024 * 1024; // 1 GB Free Tier
+let cloudStorageStats = null;
+let scanningStorage = false;
+try {
+  const cachedSt = JSON.parse(localStorage.getItem('ebh_cloud_storage') || 'null');
+  if (cachedSt && typeof cachedSt.usedBytes === 'number') cloudStorageStats = cachedSt;
+} catch (e) {}
+
+async function getCloudStorageUsage() {
+  if (!sb || scanningStorage) return cloudStorageStats;
+  scanningStorage = true;
+  try {
+    const listAll = async (prefix) => {
+      const { data, error } = await sb.storage.from('epubs').list(prefix, { limit: 1000 });
+      if (error) throw error;
+      return data || [];
+    };
+    const [rootFiles, coverFiles] = await Promise.all([listAll(''), listAll('covers')]);
+    let epubBytes = 0, coverBytes = 0, fileCount = 0;
+    for (const f of rootFiles) {
+      if (f?.metadata && typeof f.metadata.size === 'number') {
+        epubBytes += f.metadata.size;
+        fileCount++;
+      }
+    }
+    for (const f of coverFiles) {
+      if (f?.metadata && typeof f.metadata.size === 'number') {
+        coverBytes += f.metadata.size;
+        fileCount++;
+      }
+    }
+    cloudStorageStats = {
+      usedBytes: epubBytes + coverBytes,
+      epubBytes,
+      coverBytes,
+      fileCount,
+      limitBytes: SUPABASE_STORAGE_LIMIT,
+      updatedAt: Date.now()
+    };
+    try { localStorage.setItem('ebh_cloud_storage', JSON.stringify(cloudStorageStats)); } catch (e) {}
+  } catch (e) {
+    console.warn('Supabase storage scan error:', e);
+  } finally {
+    scanningStorage = false;
+    if (typeof renderLib === 'function' && typeof tab !== 'undefined' && tab === 'settings') renderLib();
+  }
+  return cloudStorageStats;
+}
+
 syncWithCloud();
+getCloudStorageUsage();
 initRealtimeSync();
 addEventListener('online', () => { syncWithCloud(); initRealtimeSync(); });
 addEventListener('focus', () => {

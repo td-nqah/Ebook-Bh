@@ -285,9 +285,42 @@ function renderLib(){
   if($('shelfCount')) $('shelfCount').textContent = totalBooks;
   if($('storeCount')) $('storeCount').textContent = catalog.length;
 
-  if(tab==='notes'){
+  if(tab==='settings'){
     if(selectMode) exitSelectMode();
-    list.innerHTML=`<div class="empty">${ic('file')}<div><b style="color:var(--text)">Ghi chú</b><br>Tính năng sẽ được bổ sung sau.</div></div>`;
+    updateSelBar([]);
+    const st = typeof cloudStorageStats !== 'undefined' ? cloudStorageStats : null;
+    const isScan = typeof scanningStorage !== 'undefined' && scanningStorage;
+    const limit = st?.limitBytes || (1024 * 1024 * 1024);
+    const used = st?.usedBytes || 0;
+    const pct = Math.min(100, (used / limit) * 100);
+    const barCls = pct >= 90 ? ' danger' : pct >= 75 ? ' warn' : '';
+    const fmtGB = b => (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    const localBytes = books.reduce((s, b) => s + (b.size || 0), 0);
+    list.innerHTML = `
+      <div class="set-card">
+        <div class="set-head">
+          <div>
+            <div class="set-title">Dung lượng Supabase Storage</div>
+            <div class="set-sub">${st ? `Cập nhật: ${ago(st.updatedAt)} · ${st.fileCount} file` : 'Chưa có dữ liệu quét'}</div>
+          </div>
+          <button type="button" class="scan-btn" data-act="scan-storage" ${isScan ? 'disabled' : ''}>${isScan ? 'Đang quét...' : 'Quét lại'}</button>
+        </div>
+        <div class="set-nums">
+          <span>${fmtSize(used)} / ${fmtGB(limit)}</span>
+          <span>${pct.toFixed(1)}%</span>
+        </div>
+        <div class="set-bar${barCls}"><i style="width:${pct.toFixed(2)}%"></i></div>
+        ${st ? `<div class="set-sub">EPUB: ${fmtSize(st.epubBytes)} · Ảnh bìa: ${fmtSize(st.coverBytes)}</div>` : ''}
+      </div>
+      <div class="set-card">
+        <div class="set-head">
+          <div>
+            <div class="set-title">Bộ nhớ Offline trên máy</div>
+            <div class="set-sub">${books.length} cuốn đã tải về Tủ sách</div>
+          </div>
+          <span class="set-title">${fmtSize(localBytes)}</span>
+        </div>
+      </div>`;
     return;
   }
 
@@ -482,6 +515,15 @@ $('list').addEventListener('touchend', e => {
 }, { passive: true });
 
 $('list').addEventListener('click', async e=>{
+  const scanBtn = e.target.closest('[data-act="scan-storage"]');
+  if(scanBtn){
+    if(typeof getCloudStorageUsage === 'function'){
+      renderLib();
+      await getCloudStorageUsage();
+      renderLib();
+    }
+    return;
+  }
   const toggleBtn = e.target.closest('[data-act="toggle-arch"]');
   if(toggleBtn){
     showArchived = !showArchived;

@@ -707,6 +707,75 @@ svg.i {
 .arch-toggle:active {
   background: var(--hover-tint);
 }
+.set-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.set-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.set-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--heading);
+}
+.set-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.set-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bar-track);
+  overflow: hidden;
+}
+.set-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width var(--t-med) var(--ease-out);
+}
+.set-bar.warn > i {
+  background: var(--warn);
+}
+.set-bar.danger > i {
+  background: var(--danger);
+}
+.set-nums {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.scan-btn {
+  padding: 6px 12px;
+  border-radius: var(--r-s);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+  transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
+}
+.scan-btn:active {
+  transform: scale(0.96);
+}
+.scan-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 
 /* Swipe actions aligned to -140px matching library.js */
 .swipe-actions {
