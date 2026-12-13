@@ -414,7 +414,6 @@ svg.i {
 .top {
   background: var(--bar);
   padding-top: var(--sat);
-  border-bottom: 1px solid var(--line);
   transition: background var(--t-med) var(--ease-out), border-color var(--t-fast) var(--ease-out);
 }
 
@@ -471,6 +470,7 @@ svg.i {
   justify-content: space-between;
   gap: 8px;
   border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   padding-right: 16px;
 }
 .tabs {

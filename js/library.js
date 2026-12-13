@@ -283,7 +283,6 @@ function renderLib(){
   const totalBooks = books.length;
   const catalog = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog) ? cloudCatalog : [];
   if($('shelfCount')) $('shelfCount').textContent = totalBooks;
-  if($('storeCount')) $('storeCount').textContent = catalog.length;
 
   if(tab==='settings'){
     if(selectMode) exitSelectMode();
@@ -321,58 +320,6 @@ function renderLib(){
           <span class="set-title">${fmtSize(localBytes)}</span>
         </div>
       </div>`;
-    return;
-  }
-
-  if(tab==='store'){
-    if(selectMode) exitSelectMode();
-    updateSelBar([]);
-    const kw=$('q').value.trim().toLowerCase();
-    const sorted = sortBooks(catalog);
-    const arr = sorted.filter(b=>(b.name||'').toLowerCase().includes(kw));
-    if(!arr.length){
-      let msg = 'Thư viện Cloud trống.<br>Thêm file EPUB từ máy để đồng bộ lên Cloud.';
-      if(!navigator.onLine && !catalog.length) msg = 'Đang ngoại tuyến.<br>Kết nối mạng để xem sách trên Thư viện Cloud.';
-      else if(!catalog.length && (typeof cloudLoaded === 'undefined' || !cloudLoaded)) msg = 'Đang tải danh sách sách từ Cloud...';
-      else if(kw) msg = 'Không tìm thấy sách nào trong Thư viện.';
-      list.innerHTML=`<div class="empty">${ic('lib')}<div>${msg}</div></div>`;
-      return;
-    }
-    list.innerHTML = arr.map(b=>{
-      const name = b.name || 'Không tên';
-      const covSrc = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(b.id) : (b.cover || '');
-      const cv = covSrc ?
-        `<img class="lazy-cov" data-bid="${b.id}" data-src="${covSrc}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
-        : esc([...name][0]?.toUpperCase()||'?');
-      const isDone = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
-      const isDl = downloadedIds.has(b.id);
-      const isLoading = downloadingIds.has(b.id);
-      const btnHtml = isLoading
-        ? `<button class="dl-btn loading" disabled>Đang tải...</button>`
-        : isDl
-          ? `<button class="dl-btn done" data-act="open">${ic('check', 13)}<span>Đã tải</span></button>`
-          : `<button class="dl-btn" data-act="dl">${ic('download', 13)}<span>Tải về</span></button>`;
-      const ch = b.chapter || 0;
-      const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
-      const progHtml = ch > 0
-        ? `<div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>`
-        : `<div class="prog"><span>${b.total||0} chương</span></div>`;
-      return `<div class="book" data-id="${b.id}" data-store="1">
-        <div class="cover">${cv}</div>
-        <div class="binfo">
-          <div class="bname-row">
-            <div class="bname">${esc(name)}</div>
-            ${btnHtml}
-          </div>
-          <div class="meta"><span class="badge ${isDone?'done':'doing'}">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
-          ${progHtml}
-        </div>
-        <div class="swipe-actions">
-          <button class="swipe-btn del" data-act="cloud-del" aria-label="Xóa Cloud">${ic('x')}<span>Xóa Cloud</span></button>
-        </div>
-      </div>`;
-    }).join('');
-    initCoverObserver();
     return;
   }
 
@@ -582,32 +529,9 @@ $('list').addEventListener('click', async e=>{
     openBook(id, false);
     return;
   }
-  if(act==='cloud-del'){
-    e.stopPropagation();
-    const b = (typeof cloudCatalog !== 'undefined' ? cloudCatalog.find(x=>x.id===id) : null) || books.find(x=>x.id===id);
-    if(confirm(`Xóa vĩnh viễn "${b?.name||'sách này'}" khỏi Thư viện Cloud?`)){
-      busy(true, 'Đang xóa khỏi Cloud...');
-      await dbDel(id);
-      if(typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)){
-        cloudCatalog = cloudCatalog.filter(x => x.id !== id);
-        if(typeof saveCloudCatalogCache === 'function') saveCloudCatalogCache();
-      }
-      if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
-      delete coverUrls[id];
-      busy(false);
-      toast(`Đã xóa "${b?.name||'sách'}" khỏi Cloud`, 2000);
-      await refresh();
-    }
-    return;
-  }
-  if(row.dataset.store === '1'){
-    if(downloadedIds.has(id)) openBook(id, false);
-    else downloadFromCloud(id);
-    return;
-  }
   if(act==='del'){
     const b=books.find(x=>x.id===id);
-    if(confirm(`Gỡ "${b?.name||'sách này'}" khỏi Tủ sách offline?\n(Sách vẫn còn trên Thư viện để tải lại sau.)`)){
+    if(confirm(`Gỡ "${b?.name||'sách này'}" khỏi Tủ sách offline?`)){
       await idbDelLocal(id);
       if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
       delete coverUrls[id];
@@ -640,7 +564,7 @@ bookMenuEl.addEventListener('click', async e => {
     renderLib();
     toast(b.archived ? 'Đã chuyển vào Lưu trữ' : 'Đã bỏ lưu trữ', 1400);
   } else if(act === 'del'){
-    if(confirm(`Gỡ "${b.name||'sách này'}" khỏi Tủ sách offline?\n(Sách vẫn còn trên Thư viện để tải lại sau.)`)){
+    if(confirm(`Gỡ "${b.name||'sách này'}" khỏi Tủ sách offline?`)){
       await idbDelLocal(id);
       if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
       delete coverUrls[id];
@@ -669,7 +593,7 @@ $('selAll').onclick = () => {
 $('selDel').onclick = async () => {
   const ids = [...selectedIds];
   if(!ids.length) return;
-  if(!confirm(`Gỡ ${ids.length} sách đã chọn khỏi Tủ sách offline?\n(Sách vẫn còn trên Thư viện để tải lại sau.)`)) return;
+  if(!confirm(`Gỡ ${ids.length} sách đã chọn khỏi Tủ sách offline?`)) return;
   busy(true, `Đang gỡ ${ids.length} sách...`);
   for(const id of ids){
     await idbDelLocal(id);
@@ -720,7 +644,6 @@ $('qPaste').onclick = async e => {
 };
 document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
   tab=t.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t)); renderLib();
-  if(tab==='store' && typeof syncWithCloud === 'function') syncWithCloud();
 });
 
 // Tạo UUID cố định theo tên + dung lượng để tránh trùng lặp giữa các thiết bị
