@@ -1817,3 +1817,7 @@ svg.i {
     transition-duration: 0.01ms !important;
   }
 }
+
+.shelf-stat {
+  display: none !important;
+}
