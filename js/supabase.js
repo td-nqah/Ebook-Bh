@@ -170,7 +170,7 @@ async function cloudSaveProgress(id, chapter, scroll, progressUpdatedAt){
   try{
     const { data: cur } = await sb.from('books').select('data').eq('id', id).single();
     if(cur?.data){
-      const data = { ...cur.data, chapter, scroll, progressUpdatedAt, opened: progressUpdatedAt };
+      const data = { ...cur.data, chapter, scroll, progressUpdatedAt, opened: progressUpdatedAt, updatedAt: progressUpdatedAt };
       await sb.from('books').upsert({ id, data, updated_at: progressUpdatedAt });
     }
   }catch(e){
@@ -272,7 +272,7 @@ async function syncWithCloud(){
     if(metaChanged && typeof refresh === 'function') await refresh();
     else if(typeof renderLib === 'function') renderLib();
 
-    // 2. Đẩy sách local đã tải lên Cloud nếu Cloud chưa có hoặc file sách có bản cập nhật mới
+    // 2. Đẩy metadata/tiến độ local lên Cloud nếu Cloud chưa có hoặc local mới hơn (không upload ruột .epub nặng)
     let catalogDirty = false;
     for(const lb of localBooks){
       if(!localMap[lb.id]) continue;
@@ -281,13 +281,7 @@ async function syncWithCloud(){
         const reAdded = localFileKeySet.has(lb.id) && (lb.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
-      const needFileUpload = !cb || ((lb.fileUpdatedAt || 0) > (cb.fileUpdatedAt || 0));
       const needMetaUpload = !cb || ((lb.updatedAt || 0) > (cb.updatedAt || 0)) || ((lb.chapter || 0) > (cb.chapter || 0));
-
-      if(needFileUpload && localFileKeySet.has(lb.id)){
-        const blob = await dbGetFile(lb.id);
-        if(blob) await cloudSaveFile(lb.id, blob);
-      }
       if(needMetaUpload){
         await cloudSaveMeta(lb);
         const idx = cloudCatalog.findIndex(x => x.id === lb.id);
@@ -366,7 +360,7 @@ async function handleRealtimeChange(payload){
         R.meta.chapter = remoteCh;
         R.meta.scroll = remoteScroll;
         await idbPutMetaLocal(remote);
-        if(typeof showChapter === 'function') showChapter(remoteCh, remoteScroll);
+        if(typeof showChapter === 'function') showChapter(remoteCh, remoteScroll, true);
         return;
       }
     }
@@ -442,6 +436,26 @@ async function getCloudStorageUsage() {
     if (typeof renderLib === 'function' && typeof tab !== 'undefined' && tab === 'settings') renderLib();
   }
   return cloudStorageStats;
+}
+
+async function cloudCleanupEpubs() {
+  if (!sb) return 0;
+  let removed = 0;
+  try {
+    const { data: rootFiles, error } = await sb.storage.from('epubs').list('', { limit: 1000 });
+    if (error) throw error;
+    const epubNames = (rootFiles || []).filter(f => f?.name && f.name.endsWith('.epub')).map(f => f.name);
+    if (epubNames.length) {
+      const { error: delErr } = await sb.storage.from('epubs').remove(epubNames);
+      if (delErr) throw delErr;
+      removed = epubNames.length;
+    }
+    await getCloudStorageUsage();
+  } catch (e) {
+    console.warn('Cleanup epubs error:', e);
+    throw e;
+  }
+  return removed;
 }
 
 syncWithCloud();

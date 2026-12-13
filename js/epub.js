@@ -56,6 +56,7 @@ const dbSaveProgress = async (id, chapter, scroll) => {
   meta.scroll = scroll;
   meta.opened = now;
   meta.progressUpdatedAt = now;
+  meta.updatedAt = now;
   await idbPutMetaLocal(meta);
   if(typeof cloudSaveProgress === 'function'){
     cloudSaveProgress(id, chapter, scroll, now).catch(()=>{});
@@ -201,17 +202,6 @@ async function parseEpub(zip){
     if(/(^|\/)(dtv[-_]?ebook|gioi[-_]?thieu|thong[-_]?tin|intro|about|preface|foreword|publisher)/i.test(h)) return true;
     if(/^(cover|bìa|trang bìa|ảnh bìa|title page|thông tin|information|table of contents|mục lục|giới thiệu)$/i.test(t)) return true;
     if(hasTocTitles && !titles[item.href]) return true;
-    if(isFirst){
-      const f = zget(zip, item.href);
-      if(f){
-        try{
-          const d = new DOMParser().parseFromString(f.asText ? f.asText() : '', 'text/html');
-          const hasImg = !!d.querySelector('img, image');
-          const txt = (d.body?.textContent || '').replace(/\s+/g, ' ').trim();
-          if(hasImg && txt.length <= 40) return true;
-        }catch(e){}
-      }
-    }
     return false;
   };
 

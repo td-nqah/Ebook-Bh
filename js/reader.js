@@ -5,8 +5,11 @@ const chapterCache = new Map();
 let wakeLock = null;
 
 async function reqWakeLock(){
-  if('wakeLock' in navigator && !wakeLock){
-    try{ wakeLock = await navigator.wakeLock.request('screen'); }catch(e){}
+  if('wakeLock' in navigator && !wakeLock && !document.hidden){
+    try{
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; }, { once: true });
+    }catch(e){}
   }
 }
 function relWakeLock(){
@@ -67,19 +70,8 @@ const getReadScroll = () => window.scrollY || document.documentElement.scrollTop
 const setReadScroll = y => window.scrollTo(0, Math.max(0, y || 0));
 const getReadScrollMax = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 
-function enterReaderFullscreen(){
-  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if(standalone) return;
-  const el = document.documentElement;
-  if(el.requestFullscreen && !document.fullscreenElement){
-    el.requestFullscreen().catch(()=>{});
-  }
-}
-function exitReaderFullscreen(){
-  if(document.fullscreenElement && document.exitFullscreen){
-    document.exitFullscreen().catch(()=>{});
-  }
-}
+function enterReaderFullscreen(){}
+function exitReaderFullscreen(){}
 
 async function openBook(id, speak){
   const meta=books.find(b=>b.id===id);
@@ -138,8 +130,6 @@ async function openBook(id, speak){
     if(typeof dbGetToc === 'function'){
       chapters = await dbGetToc(id);
     }
-    const info = await parseEpub(zip);
-    // Tự động nâng cấp TOC nếu phiên bản cũ lưu thiếu phân đoạn anchor, có mục trùng href#anchor (VD: Quyển 1), hoặc tiền tố thừa
     const hasDirtyPrefix = chapters && chapters.some(c => /^(?:\[?\d+\]?[\s.:\-_]+)(?=(?:Chương|Hồi|Quyển|Tiết|Tập|Chapter|Chap|Phần)\b)/iu.test(c.title));
     const hasDupHref = (() => {
       if(!chapters) return false;
@@ -151,7 +141,8 @@ async function openBook(id, speak){
       }
       return false;
     })();
-    if(!chapters || !chapters.length || (!chapters.some(c => c.anchor) && info.chapters.some(c => c.anchor)) || info.chapters.length > chapters.length || hasDirtyPrefix || hasDupHref){
+    if(!chapters || !chapters.length || hasDirtyPrefix || hasDupHref){
+      const info = await parseEpub(zip);
       const oldCur = chapters && chapters[meta.chapter || 0];
       chapters = info.chapters;
       if(typeof idbPutTocLocal === 'function') await idbPutTocLocal(id, chapters);
@@ -164,11 +155,11 @@ async function openBook(id, speak){
         if(meta.chapter >= meta.total) meta.chapter = Math.max(0, meta.total - 1);
         await idbPutMetaLocal(meta).catch(()=>{});
       }
-    }
-    if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
-      meta.cover = info.cover;
-      coverRefs[id] = info.cover;
-      if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
+      if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
+        meta.cover = info.cover;
+        coverRefs[id] = info.cover;
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
+      }
     }
     R = { meta, zip, chapters, idx: Math.min(meta.chapter || 0, chapters.length - 1) };
   }catch(e){ busy(false); exitReaderFullscreen(); return toast('Không mở được sách: '+e.message, 4000); }
@@ -180,6 +171,7 @@ async function openBook(id, speak){
   $('rtitle').textContent=meta.name;
   if($('rtitleMini')) $('rtitleMini').textContent=meta.name;
   meta.opened=Date.now();
+  try{ history.pushState({ ebhReader: id }, ''); }catch(e){}
   await showChapter(R.idx, meta.scroll||0);
   if(speak) startTTS();
 }
@@ -198,12 +190,18 @@ async function precacheChapter(idx){
 
     // Phân đoạn chương theo anchor nếu file chứa nhiều chương
     if(ch.anchor){
-      const startEl = doc.getElementById(ch.anchor) || doc.querySelector(`[id="${ch.anchor}"], [name="${ch.anchor}"]`);
+      let anc = ch.anchor;
+      try{ anc = decodeURIComponent(anc); }catch(e){}
+      const escAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(anc) : anc.replace(/["\\]/g, '\\$&');
+      const startEl = doc.getElementById(anc) || doc.querySelector(`[id="${escAnc}"], [name="${escAnc}"]`);
       if(startEl){
         let endEl = null;
         const nextCh = R.chapters[idx + 1];
         if(nextCh && nextCh.href === ch.href && nextCh.anchor){
-          endEl = doc.getElementById(nextCh.anchor) || doc.querySelector(`[id="${nextCh.anchor}"], [name="${nextCh.anchor}"]`);
+          let nAnc = nextCh.anchor;
+          try{ nAnc = decodeURIComponent(nAnc); }catch(e){}
+          const escNAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nAnc) : nAnc.replace(/["\\]/g, '\\$&');
+          endEl = doc.getElementById(nAnc) || doc.querySelector(`[id="${escNAnc}"], [name="${escNAnc}"]`);
         }
         try{
           const range = doc.createRange();
@@ -252,7 +250,7 @@ async function precacheChapter(idx){
           el.remove();
           continue;
         }
-        if(rawTxt.length <= 120 && txtNorm && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
+        if(rawTxt.length <= 120 && txtNorm && txtNorm.length >= 4 && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
           el.remove();
           continue;
         }
@@ -284,7 +282,7 @@ async function precacheChapter(idx){
 }
 
 // Chỉ parse + render 1 chương khi cần (ưu tiên lấy từ cache, hiển thị chữ trước, chống race condition)
-async function showChapter(i, scroll=0){
+async function showChapter(i, scroll=0, skipSaveProgress=false){
   stopTTS();
   const reqId = ++curChapterReq;
   i=Math.max(0,Math.min(R.chapters.length-1,i)); R.idx=i;
@@ -311,7 +309,10 @@ async function showChapter(i, scroll=0){
 
       // Phân đoạn chương theo anchor nếu file chứa nhiều chương
       if(ch.anchor){
-        const startEl = doc.getElementById(ch.anchor) || doc.querySelector(`[id="${ch.anchor}"], [name="${ch.anchor}"]`);
+        let anc = ch.anchor;
+        try{ anc = decodeURIComponent(anc); }catch(e){}
+        const escAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(anc) : anc.replace(/["\\]/g, '\\$&');
+        const startEl = doc.getElementById(anc) || doc.querySelector(`[id="${escAnc}"], [name="${escAnc}"]`);
         if(startEl){
           if(/^H[1-6]$/i.test(startEl.tagName)){
             const hText = cleanChapterTitle(startEl.textContent.trim().replace(/\s+/g, ' '));
@@ -322,7 +323,10 @@ async function showChapter(i, scroll=0){
           let endEl = null;
           const nextCh = R.chapters[i + 1];
           if(nextCh && nextCh.href === ch.href && nextCh.anchor){
-            endEl = doc.getElementById(nextCh.anchor) || doc.querySelector(`[id="${nextCh.anchor}"], [name="${nextCh.anchor}"]`);
+            let nAnc = nextCh.anchor;
+            try{ nAnc = decodeURIComponent(nAnc); }catch(e){}
+            const escNAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nAnc) : nAnc.replace(/["\\]/g, '\\$&');
+            endEl = doc.getElementById(nAnc) || doc.querySelector(`[id="${escNAnc}"], [name="${escNAnc}"]`);
           }
           try{
             const range = doc.createRange();
@@ -356,6 +360,7 @@ async function showChapter(i, scroll=0){
         if(e){
           const pId = 'im_p_' + (++imgIdx);
           im.setAttribute('data-pid', pId);
+          im.removeAttribute('src');
           pendingImgEntries.push({ pId, entry: e });
         } else im.remove();
       }
@@ -377,7 +382,7 @@ async function showChapter(i, scroll=0){
             el.remove();
             continue;
           }
-          if(rawTxt.length <= 120 && txtNorm && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
+          if(rawTxt.length <= 120 && txtNorm && txtNorm.length >= 4 && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
             el.remove();
             continue;
           }
@@ -421,7 +426,7 @@ async function showChapter(i, scroll=0){
   box.classList.add('ch-fade');
   setReadScroll(scroll);
   updProgress();
-  saveProgress(true);
+  if(!skipSaveProgress) saveProgress(true);
 
   $('selText').textContent = cleanTitle;
   $('prev').disabled = i === 0;
@@ -464,9 +469,12 @@ const saveProgress = (now) => { if(!R) return;
 const saveLater = debounce(saveProgress, 500);
 window.addEventListener('scroll', () => { if(!R) return; updProgress(); saveLater(); }, { passive: true });
 addEventListener('pagehide', () => saveProgress());
-document.addEventListener('visibilitychange', () => { if(document.hidden) saveProgress(); });
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) saveProgress();
+  else if(R) reqWakeLock();
+});
 
-$('back').onclick = async () => {
+async function closeReader(fromPopState = false){
   stopTTS(); relWakeLock(); await saveProgress();
   exitReaderFullscreen();
   imgUrls.forEach(URL.revokeObjectURL); imgUrls = [];
@@ -477,8 +485,15 @@ $('back').onclick = async () => {
   $('reader').classList.remove('immersive');
   $('reader').classList.add('hidden'); $('lib').classList.remove('hidden'); closeDD(); $('menu').classList.add('hidden');
   setReadScroll(0);
+  if(!fromPopState && history.state?.ebhReader){
+    try{ history.back(); }catch(e){}
+  }
   refresh();
-};
+}
+$('back').onclick = () => closeReader(false);
+addEventListener('popstate', () => {
+  if(R) closeReader(true);
+});
 $('prev').onclick = () => { setReadScroll(0); showChapter(R.idx - 1); };
 $('next').onclick = () => { setReadScroll(0); showChapter(R.idx + 1); };
 function setMin(m){
@@ -727,6 +742,11 @@ function splitTTSChunks(text, maxLen){
         const subs = c.match(/[^,;]+[,;]?/g) || [c];
         let subCur = '';
         for(const s of subs){
+          if(s.length > maxLen){
+            if(subCur){ parts.push(subCur.trim()); subCur = ''; }
+            for(let p = 0; p < s.length; p += maxLen) parts.push(s.slice(p, p + maxLen).trim());
+            continue;
+          }
           if((subCur + ' ' + s).length > maxLen){
             if(subCur) parts.push(subCur.trim());
             subCur = s;
@@ -886,22 +906,23 @@ function startNativeTTS(fullText){
     stopTTS();
     return toast('Trình duyệt không hỗ trợ Web Speech API');
   }
+  const mySession = ttsSessionId;
   const parts = splitTTSChunks(fullText, 180);
   const lang = /[\u4e00-\u9fff]/.test(fullText) ? 'zh-CN' : 'vi-VN';
   const pickedVoice = S.voice && speechSynthesis.getVoices().find(v=>v.voiceURI===S.voice||v.name===S.voice);
   let k=0;
   const next=()=>{
-    if(!speaking) return;
+    if(!speaking || mySession !== ttsSessionId) return;
     if(k>=parts.length){
       if(R && R.idx<R.chapters.length-1){
-        showChapter(R.idx+1).then(()=>{ setReadScroll(0); startTTS(); });
+        showChapter(R.idx+1).then(()=>{ if(speaking && mySession === ttsSessionId){ setReadScroll(0); startTTS(); } });
       } else stopTTS();
       return;
     }
     const u=new SpeechSynthesisUtterance(parts[k++]);
     if(pickedVoice){ u.voice=pickedVoice; u.lang=pickedVoice.lang; } else u.lang=lang;
     u.onend=next;
-    u.onerror=()=>{ if(speaking) next(); };
+    u.onerror=()=>{ if(speaking && mySession === ttsSessionId) next(); };
     speechSynthesis.speak(u);
   };
   next();

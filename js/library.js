@@ -6,7 +6,6 @@ const coverRefs = {};
 const coverFixing = new Set();
 const coverRecovered = new Set();
 let downloadedIds = new Set();
-const downloadingIds = new Set();
 let showArchived = false;
 let menuBookId = null;
 
@@ -159,26 +158,6 @@ function sortBooks(list){
 }
 
 async function refresh(){
-  if(!localStorage.getItem('ebh_cleanup_bulk_v2')){
-    try{
-      const preAll = await dbAll();
-      const validIds = new Set();
-      for(const b of preAll){
-        if(b && b.added >= 1797163880000 && b.added <= 1797163950000 && !b.opened && !b.localDownloaded){
-          await idbDelLocal(b.id);
-        } else if(b?.id){
-          validIds.add(b.id);
-        }
-      }
-      if(typeof dbGetFileKeys === 'function'){
-        const fKeys = await dbGetFileKeys();
-        for(const fk of fKeys){
-          if(!validIds.has(fk)) await idbDelLocal(fk);
-        }
-      }
-      localStorage.setItem('ebh_cleanup_bulk_v2', '1');
-    }catch(e){}
-  }
   const fileKeys = typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : [];
   downloadedIds = new Set(fileKeys);
   const all = await dbAll();
@@ -223,51 +202,6 @@ async function refresh(){
   }
 }
 
-async function downloadFromCloud(id){
-  if(!id || downloadingIds.has(id)) return;
-  const catalog = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog) ? cloudCatalog : [];
-  const cb = catalog.find(x => x.id === id);
-  if(!cb) return;
-  downloadingIds.add(id);
-  renderLib();
-  try{
-    if(typeof cloudGetFile !== 'function') throw new Error('Không có kết nối Cloud');
-    const fileRes = await cloudGetFile(id);
-    const buf = typeof toZipBuffer === 'function' ? await toZipBuffer(fileRes?.data) : fileRes?.data;
-    if(!buf) throw new Error('Không tải được file EPUB từ Cloud');
-    await idbPutFileLocal(id, buf);
-    let info = null;
-    try{
-      info = typeof parseEpubFast === 'function' ? await parseEpubFast(buf) : await parseEpub(await JSZip.loadAsync(buf));
-    }catch(e){}
-    let storableCover = null;
-    if(info?.cover){
-      storableCover = await toStorableCover(info.cover);
-      if(storableCover && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, storableCover);
-    }
-    if(info?.chapters?.length && typeof idbPutTocLocal === 'function'){
-      await idbPutTocLocal(id, info.chapters);
-    }
-    const now = Date.now();
-    const meta = {
-      ...cb,
-      cover: storableCover || (typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id) : cb.cover),
-      total: info?.chapters?.length || cb.total || 0,
-      size: buf.byteLength || cb.size || 0,
-      added: cb.added || now,
-      updatedAt: cb.updatedAt || now,
-      localDownloaded: true
-    };
-    await idbPutMetaLocal(meta);
-    toast(`Đã tải "${meta.name || 'sách'}" về Tủ sách offline!`, 2200);
-  }catch(e){
-    toast(e.message || 'Tải sách thất bại', 3000);
-  }finally{
-    downloadingIds.delete(id);
-    await refresh();
-  }
-}
-
 function exitSelectMode(){
   selectMode=false; selectedIds.clear();
   $('selModeBtn')?.classList.remove('on');
@@ -290,8 +224,8 @@ function updateSelBar(visibleArr){
 function renderLib(){
   const list=$('list');
   const totalBooks = books.length;
-  const catalog = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog) ? cloudCatalog : [];
   if($('shelfCount')) $('shelfCount').textContent = totalBooks;
+  $('tools')?.classList.toggle('hidden', tab === 'settings');
 
   if(tab==='settings'){
     if(selectMode) exitSelectMode();
@@ -319,6 +253,7 @@ function renderLib(){
         </div>
         <div class="set-bar${barCls}"><i style="width:${pct.toFixed(2)}%"></i></div>
         ${st ? `<div class="set-sub">EPUB: ${fmtSize(st.epubBytes)} · Ảnh bìa: ${fmtSize(st.coverBytes)}</div>` : ''}
+        ${st && st.epubBytes > 0 ? `<button type="button" class="scan-btn" data-act="cleanup-epubs">Dọn file EPUB thừa trên Cloud (${fmtSize(st.epubBytes)})</button>` : ''}
       </div>
       <div class="set-card">
         <div class="set-head">
@@ -433,6 +368,21 @@ $('list').addEventListener('click', async e=>{
     }
     return;
   }
+  const cleanBtn = e.target.closest('[data-act="cleanup-epubs"]');
+  if(cleanBtn){
+    if(typeof cloudCleanupEpubs === 'function' && confirm('Xóa toàn bộ file .epub cũ trên Supabase Storage để giải phóng dung lượng?\n(Tiến độ đọc và ảnh bìa vẫn được giữ nguyên.)')){
+      busy(true, 'Đang dọn file EPUB trên Cloud...');
+      try{
+        const n = await cloudCleanupEpubs();
+        toast(n ? `Đã dọn ${n} file EPUB trên Cloud!` : 'Không có file EPUB nào cần dọn.', 2400);
+      }catch(err){
+        toast('Lỗi dọn Cloud: ' + err.message, 3000);
+      }
+      busy(false);
+      renderLib();
+    }
+    return;
+  }
   const toggleBtn = e.target.closest('[data-act="toggle-arch"]');
   if(toggleBtn){
     showArchived = !showArchived;
@@ -473,11 +423,6 @@ $('list').addEventListener('click', async e=>{
       renderLib();
       toast(b.pinned ? 'Đã ghim lên đầu' : 'Đã bỏ ghim', 1400);
     }
-    return;
-  }
-  if(act==='dl'){
-    e.stopPropagation();
-    downloadFromCloud(id);
     return;
   }
   if(act==='open'){
@@ -604,7 +549,8 @@ document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
 
 // Tạo UUID cố định theo tên + dung lượng để tránh trùng lặp giữa các thiết bị
 async function deterministicBookId(name, size){
-  const raw = `${name}|${size}`;
+  const normName = String(name || '').normalize('NFC').trim();
+  const raw = `${normName}|${size}`;
   if(crypto.subtle){
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
     const b = new Uint8Array(buf);
@@ -623,7 +569,8 @@ async function addBlob(blob, fname, prog={}){
     info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
   }
   catch(e){ throw new Error(`"${fname}" không phải EPUB hợp lệ (${e.message})`); }
-  const name = info.title || fname.replace(/\.epub$/i,'');
+  const cleanFname = fname.replace(/\.epub$/i,'').replace(/\s*\(\d+\)$/, '').trim();
+  const name = (info.title || cleanFname).normalize('NFC').trim();
   const existing = (await dbAll()).find(b => b.name === name && b.size === blob.size);
   const id = existing ? existing.id : await deterministicBookId(name, blob.size);
   const total = info.chapters.length;
@@ -631,19 +578,25 @@ async function addBlob(blob, fname, prog={}){
   const now = Date.now();
   const cdnCover = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id) : null;
   const storableCover = info.cover ? await toStorableCover(info.cover) : null;
+  const cloudExisting = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)
+    ? cloudCatalog.find(x => x.id === id && !x.deleted)
+    : null;
+  const baseChapter = Math.max(prog.chapter ?? existing?.chapter ?? 0, cloudExisting?.chapter ?? 0);
+  const useCloudScroll = cloudExisting && (cloudExisting.chapter || 0) >= baseChapter;
+  const baseScroll = useCloudScroll ? (cloudExisting.scroll || 0) : (prog.scroll ?? existing?.scroll ?? 0);
   const meta = {
     id, name, size: blob.size,
-    added: prog.added || existing?.added || now,
-    opened: prog.opened ?? existing?.opened,
+    added: prog.added || existing?.added || cloudExisting?.added || now,
+    opened: Math.max(prog.opened || 0, existing?.opened || 0, cloudExisting?.opened || 0) || now,
     cover: storableCover || cdnCover,
     total,
-    chapter: Math.min(prog.chapter ?? existing?.chapter ?? 0, total-1),
-    scroll: prog.scroll ?? existing?.scroll ?? 0,
-    completed: prog.completed ?? existing?.completed ?? (isFullKw ? true : false),
+    chapter: Math.max(0, Math.min(baseChapter, total - 1)),
+    scroll: baseScroll,
+    completed: prog.completed ?? existing?.completed ?? cloudExisting?.completed ?? (isFullKw ? true : false),
     fileUpdatedAt: now,
     coverUpdatedAt: storableCover ? now : 0,
-    progressUpdatedAt: prog.progressUpdatedAt || now,
-    updatedAt: now,
+    progressUpdatedAt: Math.max(prog.progressUpdatedAt || 0, cloudExisting?.progressUpdatedAt || 0) || now,
+    updatedAt: Math.max(now, cloudExisting?.updatedAt || 0),
     localDownloaded: true
   };
   await idbPutFileLocal(id, blob);
@@ -655,11 +608,10 @@ async function addBlob(blob, fname, prog={}){
   }
   await idbPutMetaLocal(meta);
 
-  // Background Cloud Sync không chặn UI
+  // Background Cloud Sync không chặn UI (chỉ đẩy ảnh bìa nén + metadata, không đẩy ruột .epub)
   (async () => {
     try{
       if(info.cover && typeof cloudSaveCover === 'function') await cloudSaveCover(id, info.cover);
-      if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
       if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);
       if(typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)){
         const idx = cloudCatalog.findIndex(x => x.id === id);
@@ -683,12 +635,8 @@ async function addFiles(files){
     }catch(e){ toast(e.message, 4000); }
   }
   busy(false);
-  if(added){
-    sessionStorage.setItem('ebh_pending_toast', `Đã thêm ${added} cuốn sách vào tủ!`);
-    location.reload();
-  } else {
-    await refresh();
-  }
+  await refresh();
+  if(added) toast(`Đã thêm ${added} cuốn sách vào tủ!`, 2200);
 }
 $('addFile').onclick=()=>$('file').click();
 $('file').onchange=e=>{ addFiles([...e.target.files]); e.target.value=''; };

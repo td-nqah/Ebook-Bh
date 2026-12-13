@@ -30,7 +30,7 @@ async function outFile(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
-const progOf = b => ({ name: b.name, size: b.size, added: b.added, opened: b.opened, chapter: b.chapter, scroll: b.scroll, total: b.total, completed: b.completed, pinned: b.pinned });
+const progOf = b => ({ name: b.name, size: b.size, added: b.added, opened: b.opened, chapter: b.chapter, scroll: b.scroll, total: b.total, completed: b.completed, pinned: b.pinned, archived: b.archived });
 
 // Sao lưu nhẹ: chỉ tiến độ đọc (JSON)
 async function exportProgress() {
@@ -63,7 +63,7 @@ async function exportAll() {
 
 // Khôi phục từ .json (chỉ tiến độ, khớp theo tên + dung lượng) hoặc .zip (cả sách)
 async function applyProg(b, p) {
-  Object.assign(b, { chapter: Math.min(p.chapter || 0, b.total - 1), scroll: p.scroll || 0, opened: p.opened, completed: p.completed, pinned: p.pinned });
+  Object.assign(b, { chapter: Math.max(0, Math.min(p.chapter || 0, Math.max(0, (b.total || 1) - 1))), scroll: p.scroll || 0, opened: p.opened, completed: p.completed, pinned: p.pinned, archived: !!p.archived });
   await dbPutMeta(b);
 }
 async function restoreFile(file) {
@@ -84,8 +84,8 @@ async function restoreFile(file) {
         try { await addBlob(await zip.file(`books/${i}.epub`).async('blob'), p.name + '.epub', p); ok++; }
         catch (e) { miss++; }
       } else miss++;
-      books = await dbAll();
     }
+    books = await dbAll();
     toast(`Đã khôi phục ${ok} sách` + (miss ? `, bỏ qua ${miss} (chưa có file EPUB)` : ''), 4500);
   } catch (e) { toast('Khôi phục lỗi: ' + e.message, 4500); }
   busy(false); refresh();

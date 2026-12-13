@@ -1,7 +1,7 @@
 /* Service worker: cache app shell để chạy offline. Đổi VERSION khi cần ép cập nhật. */
-const VERSION = 'ebh-v83';
-const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css?v=83',
-  'js/utils.js?v=83', 'js/epub.js?v=83', 'js/epub.worker.js', 'js/library.js?v=83', 'js/offline-tts.js?v=83', 'js/reader.js?v=83', 'js/backup.js?v=83', 'js/supabase.js?v=83',
+const VERSION = 'ebh-v84';
+const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css?v=84',
+  'js/utils.js?v=84', 'js/epub.js?v=84', 'js/epub.worker.js', 'js/library.js?v=84', 'js/offline-tts.js?v=84', 'js/reader.js?v=84', 'js/backup.js?v=84', 'js/supabase.js?v=84',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -41,8 +41,10 @@ self.addEventListener('fetch', e => {
           return cached;
         }
         return fetch(r).then(res => {
-          const copy = res.clone();
-          caches.open(VERSION).then(c => c.put(r, copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(VERSION).then(c => c.put(r, copy));
+          }
           return res;
         });
       })
@@ -52,9 +54,11 @@ self.addEventListener('fetch', e => {
 
   e.respondWith(
     fetch(r).then(res => {
-      const copy = res.clone();
-      caches.open(VERSION).then(c => c.put(r, copy));
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(VERSION).then(c => c.put(r, copy));
+      }
       return res;
-    }).catch(() => caches.match(r).then(m => m || caches.match('index.html')))
+    }).catch(() => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('index.html') : Response.error())))
   );
 });

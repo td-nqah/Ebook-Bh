@@ -201,11 +201,17 @@ self.onmessage = async (e) => {
       }));
     }
 
-    // Tiêu đề sách
+    // Tiêu đề sách (giải mã XML entities đồng nhất với DOMParser)
     const titleTags = extractXmlTags(opfXml, 'title');
-    const title = titleTags[0]?.text || '';
+    const title = (titleTags[0]?.text || '')
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCharCode(parseInt(n, 16)))
+      .trim();
 
-    // Trích xuất bìa cover
+    // Trích xuất bìa cover (hỗ trợ cả ảnh trực tiếp và trang XHTML đầu sách)
     let coverBuf = null;
     const metaTags = extractXmlTags(opfXml, 'meta');
     const cm = metaTags.find(m => m.attrs['name'] === 'cover');
@@ -217,6 +223,29 @@ self.onmessage = async (e) => {
     if (cItem && /image/i.test(cItem.type)) {
       const covFile = zgetFile(zip, cItem.href);
       if (covFile) coverBuf = await covFile.async('arraybuffer');
+    } else if (cItem && /html|xml/i.test(cItem.type)) {
+      const htmlFile = zgetFile(zip, cItem.href);
+      if (htmlFile) {
+        const htmlStr = await htmlFile.async('string');
+        const imgTag = extractXmlTags(htmlStr, 'img')[0] || extractXmlTags(htmlStr, 'image')[0];
+        const src = imgTag?.attrs['src'] || imgTag?.attrs['xlink:href'] || imgTag?.attrs['href'];
+        if (src) {
+          const covFile = zgetFile(zip, resolvePath(cItem.href, src));
+          if (covFile) coverBuf = await covFile.async('arraybuffer');
+        }
+      }
+    }
+    if (!coverBuf && spine[0] && startIdx > 0) {
+      const firstFile = zgetFile(zip, spine[0].href);
+      if (firstFile) {
+        const htmlStr = await firstFile.async('string');
+        const imgTag = extractXmlTags(htmlStr, 'img')[0] || extractXmlTags(htmlStr, 'image')[0];
+        const src = imgTag?.attrs['src'] || imgTag?.attrs['xlink:href'] || imgTag?.attrs['href'];
+        if (src) {
+          const covFile = zgetFile(zip, resolvePath(spine[0].href, src));
+          if (covFile) coverBuf = await covFile.async('arraybuffer');
+        }
+      }
     }
 
     if (coverBuf) {

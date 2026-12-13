@@ -58,6 +58,7 @@ module.exports = async function handler(req, res) {
       if (finished) return;
       finished = true;
       clearTimeout(timeoutId);
+      try { tts.close(); } catch (e) {}
       const audioBuffer = Buffer.concat(chunks);
       if (!audioBuffer.length) {
         if (!res.headersSent) res.status(502).json({ error: 'Empty audio from Edge TTS' });
@@ -73,6 +74,7 @@ module.exports = async function handler(req, res) {
       if (finished) return;
       finished = true;
       clearTimeout(timeoutId);
+      try { tts.close(); } catch (e) {}
       console.error('EdgeTTS stream error:', err);
       if (!res.headersSent) {
         res.status(500).json({ error: 'TTS stream error', details: err.message });

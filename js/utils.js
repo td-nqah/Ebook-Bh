@@ -45,7 +45,7 @@ function ago(t){
   if(s<86400) return Math.floor(s/3600)+' giờ trước';
   return Math.floor(s/86400)+' ngày trước';
 }
-const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const debounce = (f,ms) => { let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>f(...a),ms); }; };
 
 function cleanChapterTitle(t){

@@ -644,37 +644,6 @@ svg.i {
   gap: 8px;
 }
 
-.dl-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: var(--r-s);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex: none;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent-line);
-  transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
-}
-.dl-btn:active {
-  transform: scale(0.96);
-}
-.dl-btn.done {
-  background: var(--ok-bg);
-  color: var(--ok);
-  border-color: var(--ok-line);
-}
-.dl-btn.loading {
-  opacity: 0.65;
-  cursor: wait;
-}
-.dl-btn svg {
-  width: 13px;
-  height: 13px;
-}
 .more-btn {
   width: 28px;
   height: 28px;
@@ -1091,25 +1060,6 @@ svg.i {
 
 .rsearch {
   padding: 4px 16px 10px;
-}
-
-.fold {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 100%;
-  height: 26px;
-  font-size: 11.5px;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
-}
-.fold svg {
-  width: 14px;
-  height: 14px;
-}
-.fold:active {
-  background: var(--hover-tint);
 }
 
 .rtop-prog {
@@ -1639,10 +1589,6 @@ svg.i {
   z-index: 40;
   box-shadow: 0 16px 44px var(--shadow);
   animation: ebh-pop 180ms var(--ease-out) both;
-}
-#sortFilterMenu {
-  top: calc(var(--sat) + 174px);
-  right: max(16px, calc(50vw - 410px + 64px));
 }
 .pop-title {
   padding: 8px 12px 4px;
