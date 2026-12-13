@@ -1,5 +1,5 @@
 /* ============ TỦ SÁCH ============ */
-let books=[], tab='shelf', selectMode=false, currentSort='default';
+let books=[], tab='shelf', selectMode=false;
 const selectedIds = new Set();
 const coverUrls = {};
 const coverRefs = {};
@@ -30,6 +30,7 @@ function openBookMenu(id, btn){
     closeBookMenu();
     return;
   }
+  if(typeof menuEl !== 'undefined') menuEl.classList.add('hidden');
   menuBookId = id;
   const pinSpan = bookMenuEl.querySelector('[data-bact="pin"] span');
   const archSpan = bookMenuEl.querySelector('[data-bact="archive"] span');
@@ -147,13 +148,7 @@ function sortBooks(list){
     const pA = a.pinned ? 1 : 0;
     const pB = b.pinned ? 1 : 0;
     if(pA !== pB) return pB - pA;
-    if(currentSort === 'name'){
-      return (a.name||'').localeCompare(b.name||'', 'vi', { sensitivity: 'base' });
-    }
-    if(currentSort === 'date'){
-      return (b.added || 0) - (a.added || 0);
-    }
-    // 'default': tự sắp xếp theo lượt đọc gần đây nhất hoặc mới thêm
+    // Tự sắp xếp theo lượt đọc gần đây nhất hoặc mới thêm
     return (b.opened || b.added || 0) - (a.opened || a.added || 0);
   });
 }
@@ -197,11 +192,6 @@ async function refresh(){
   books = sortBooks(valid);
   renderLib();
   backfillMissingCovers();
-  const pendingToast = sessionStorage.getItem('ebh_pending_toast');
-  if(pendingToast){
-    sessionStorage.removeItem('ebh_pending_toast');
-    toast(pendingToast, 2200);
-  }
 }
 
 function exitSelectMode(){
@@ -302,12 +292,12 @@ function renderLib(){
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
     const isPinned = !!b.pinned;
     const pinTag = isPinned ? `<span class="pin-tag" title="Đã ghim">${ic('pinFill', 12)}</span>` : '';
-    return `<div class="book${isSel?' selected':''}${isPinned?' pinned':''}" data-id="${b.id}">
+    return `<div class="book${isSel?' selected':''}" data-id="${b.id}">
       ${chk}
       <div class="cover">${cv}</div>
       <div class="binfo">
         <div class="bname-row">
-          <div class="bname">${pinTag}${esc(name)}</div>
+          <div class="bname">${esc(name)}${pinTag}</div>
           <button class="more-btn" data-act="menu" title="Tùy chọn" aria-label="Tùy chọn">${ic('dots', 16)}</button>
         </div>
         <div class="meta"><span class="badge ${isDone?'done':'doing'}">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
@@ -416,33 +406,7 @@ $('list').addEventListener('click', async e=>{
     updateSelBar(arr);
     return;
   }
-  if(act==='pin'){
-    e.stopPropagation();
-    const b=books.find(x=>x.id===id);
-    if(b){
-      b.pinned = !b.pinned;
-      await dbPutMeta(b);
-      books = sortBooks(books);
-      renderLib();
-      toast(b.pinned ? 'Đã ghim lên đầu' : 'Đã bỏ ghim', 1400);
-    }
-    return;
-  }
-  if(act==='open'){
-    e.stopPropagation();
-    openBook(id, false);
-    return;
-  }
-  if(act==='del'){
-    const b=books.find(x=>x.id===id);
-    if(confirm(`Xóa "${b?.name||'sách này'}" trên tất cả thiết bị?`)){
-      await dbDel(id);
-      if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
-      delete coverUrls[id];
-      toast(`Đã xóa "${b?.name||'sách'}"`, 2000);
-      await refresh();
-    }
-  } else openBook(id, act==='tts');
+  openBook(id, false);
 });
 document.addEventListener('click', e => {
   if(!e.target.closest('#bookMenu, [data-act="menu"]')) closeBookMenu();
@@ -574,11 +538,11 @@ async function addBlob(blob, fname, prog={}){
   catch(e){ throw new Error(`"${fname}" không phải EPUB hợp lệ (${e.message})`); }
   const cleanFname = fname.replace(/\.epub$/i,'').replace(/\s*\(\d+\)$/, '').trim();
   const name = (info.title || cleanFname).normalize('NFC').trim();
-  const normKey = typeof canonicalBookKey === 'function' ? canonicalBookKey(name) : name.toLowerCase();
+  const normKey = canonicalBookKey(name);
   const allLocal = await dbAll();
-  const existing = allLocal.find(b => (typeof canonicalBookKey === 'function' ? canonicalBookKey(b.name) : String(b.name||'').toLowerCase()) === normKey);
+  const existing = allLocal.find(b => canonicalBookKey(b.name) === normKey);
   const cloudExisting = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)
-    ? cloudCatalog.find(x => !x.deleted && ((typeof canonicalBookKey === 'function' ? canonicalBookKey(x.name) : String(x.name||'').toLowerCase()) === normKey))
+    ? cloudCatalog.find(x => !x.deleted && canonicalBookKey(x.name) === normKey)
     : null;
   const id = existing?.id || cloudExisting?.id || await deterministicBookId(name, blob.size);
   const total = info.chapters.length;

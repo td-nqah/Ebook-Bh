@@ -5,10 +5,6 @@ const SETTINGS_ID = '00000000-0000-0000-0000-000000000001';
 
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
-function canonicalBookKey(name){
-  return String(name || '').normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
 // URL CDN ảnh bìa trực tiếp từ Supabase Storage (kèm ?t= để phá cache khi đổi bìa)
 function getCloudCoverUrl(id, v){
   return `${SUPABASE_URL}/storage/v1/object/public/epubs/covers/${id}.jpg${v ? `?t=${v}` : ''}`;
@@ -234,7 +230,7 @@ function applyRemoteSettings(remote){
   if(remoteTs <= localTs) return;
   try{ localStorage.setItem('ebh_settings_updated_at', String(remoteTs)); }catch(e){}
   if(remote.theme && typeof applyTheme === 'function'){
-    applyTheme(remote.theme, false, true);
+    applyTheme(remote.theme, { fromSync: true });
   }
   if(typeof S === 'object' && S){
     if(typeof remote.fs === 'number') S.fs = remote.fs;
@@ -242,10 +238,10 @@ function applyRemoteSettings(remote){
     if(typeof remote.ff === 'string') S.ff = remote.ff;
     if(typeof remote.voice === 'string') S.voice = remote.voice;
     if(typeof remote.indent === 'boolean') S.indent = remote.indent;
-    if(typeof applySet === 'function') applySet(true);
+    if(typeof applySet === 'function') applySet({ fromSync: true });
   }
   if(typeof remote.minBar === 'boolean' && typeof setMin === 'function'){
-    setMin(remote.minBar, true);
+    setMin(remote.minBar, { fromSync: true });
   }
 }
 
@@ -369,6 +365,7 @@ async function mergeBookFromRemote(lb, cb){
 }
 
 let syncing = false;
+let syncQueued = false;
 let lastSyncAt = 0;
 let cloudCatalog = [];
 let cloudLoaded = false;
@@ -394,8 +391,10 @@ function saveCloudCatalogCache() {
 
 /* Đồng bộ 2 chiều toàn diện: Tủ sách + Ảnh bìa + Tiến độ + Xóa + Cài đặt cá nhân */
 async function syncWithCloud(){
-  if(!sb || syncing) return;
+  if(!sb) return;
+  if(syncing){ syncQueued = true; return; }
   syncing = true;
+  syncQueued = false;
   try{
     const [dbRes, storageRes] = await Promise.all([
       sb.from('books').select('*'),
@@ -479,7 +478,7 @@ async function syncWithCloud(){
       const lb = localMap[id];
       const hasLocalFile = localFileKeySet.has(id);
       if(cb.deleted){
-        const reAdded = lb && hasLocalFile && (lb.added || 0) > (cb.updatedAt || 0);
+        const reAdded = lb && hasLocalFile && Math.max(lb.fileUpdatedAt || 0, lb.added || 0) > (cb.updatedAt || 0);
         if(lb && (!reAdded || (cb.updatedAt || 0) >= (lb.updatedAt || 0))){
           await idbDelLocal(id);
           delete localMap[id];
@@ -504,7 +503,7 @@ async function syncWithCloud(){
       const curLocal = localMap[id];
       const cb = cloudBooks[id];
       if(cb?.deleted){
-        const reAdded = (curLocal.added || 0) > (cb.updatedAt || 0);
+        const reAdded = Math.max(curLocal.fileUpdatedAt || 0, curLocal.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
       const needFileUpload = (storageListOk && !cloudEpubIdSet.has(id)) || ((curLocal.fileUpdatedAt || 0) > (cb?.fileUpdatedAt || 0));
@@ -539,6 +538,10 @@ async function syncWithCloud(){
     console.warn('Supabase sync error:', e);
   }finally{
     syncing = false;
+    if(syncQueued){
+      syncQueued = false;
+      setTimeout(syncWithCloud, 200);
+    }
   }
 }
 

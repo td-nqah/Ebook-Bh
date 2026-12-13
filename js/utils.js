@@ -46,6 +46,7 @@ function ago(t){
   return Math.floor(s/86400)+' ngày trước';
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const canonicalBookKey = name => String(name || '').normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
 const debounce = (f,ms) => { let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>f(...a),ms); }; };
 
 function cleanChapterTitle(t){
@@ -89,7 +90,7 @@ const THEMES = {
   sand: { name: 'Vàng cát', bar: '#e0ceb7' }
 };
 
-function applyTheme(id, notify = false, fromSync = false) {
+function applyTheme(id, { notify = false, fromSync = false } = {}) {
   const key = THEMES[id] ? id : 'dark';
   document.documentElement.dataset.theme = key;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[key].bar);
@@ -107,9 +108,9 @@ document.addEventListener('click', e => {
   const btn = e.target.closest('[data-theme-opt]');
   if (!btn) return;
   e.stopPropagation();
-  applyTheme(btn.dataset.themeOpt, true);
+  applyTheme(btn.dataset.themeOpt, { notify: true });
 });
 
-applyTheme((() => { try { return localStorage.getItem('ebh_theme'); } catch (e) { return null; } })() || 'dark', false, true);
+applyTheme((() => { try { return localStorage.getItem('ebh_theme'); } catch (e) { return null; } })() || 'dark', { fromSync: true });
 
 

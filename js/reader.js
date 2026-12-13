@@ -33,7 +33,7 @@ const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":"",
 if(S.voice === undefined) S.voice = 'edge:vi-VN-NamMinhNeural';
 if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
 if(typeof S.indent !== 'boolean') S.indent = true;
-function applySet(fromSync = false){
+function applySet({ fromSync = false } = {}){
   const d=document.documentElement.style;
   d.setProperty('--fs',S.fs+'px'); d.setProperty('--lh',S.lh);
   d.setProperty('--indent',S.indent ? '1cm' : '0');
@@ -49,7 +49,7 @@ function applySet(fromSync = false){
   localStorage.setItem('xt-set',JSON.stringify(S));
   if(!fromSync && typeof cloudSaveSettings === 'function') cloudSaveSettings();
 }
-applySet(true);
+applySet({ fromSync: true });
 
 function trimParaLeadingSpaces(body){
   for(const el of body.querySelectorAll('p,div')){
@@ -71,13 +71,9 @@ const getReadScroll = () => window.scrollY || document.documentElement.scrollTop
 const setReadScroll = y => window.scrollTo(0, Math.max(0, y || 0));
 const getReadScrollMax = () => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 
-function enterReaderFullscreen(){}
-function exitReaderFullscreen(){}
-
 async function openBook(id, speak){
   const meta=books.find(b=>b.id===id);
   if(!meta) return toast('Không tìm thấy thông tin sách');
-  enterReaderFullscreen();
   busy(true,'Đang mở sách...');
   await new Promise(r=>setTimeout(r, 20)); // Nhường nhịp vẽ spinner
   try{
@@ -97,15 +93,15 @@ async function openBook(id, speak){
           if(typeof downloadedIds !== 'undefined') downloadedIds.add(id);
         }
       } else if(res?.status === 'offline' || res?.status === 'network_error'){
-        busy(false); exitReaderFullscreen();
+        busy(false);
         return toast('Mất kết nối mạng, chưa thể tải sách từ Cloud. Vui lòng thử lại sau.', 3500);
       } else if(res?.status === 'not_found'){
-        busy(false); exitReaderFullscreen();
+        busy(false);
         return toast('File truyện đang được đồng bộ từ thiết bị gốc lên Cloud, vui lòng thử lại sau ít giây.', 3500);
       }
     }
     if(!buf){
-      busy(false); exitReaderFullscreen();
+      busy(false);
       return toast('Không tìm thấy dữ liệu sách trên máy.', 3000);
     }
     // Dọn dẹp RAM của cuốn sách trước đó
@@ -163,7 +159,7 @@ async function openBook(id, speak){
       }
     }
     R = { meta, zip, chapters, idx: Math.min(meta.chapter || 0, chapters.length - 1) };
-  }catch(e){ busy(false); exitReaderFullscreen(); return toast('Không mở được sách: '+e.message, 4000); }
+  }catch(e){ busy(false); return toast('Không mở được sách: '+e.message, 4000); }
   busy(false);
   reqWakeLock();
   document.body.classList.add('reading');
@@ -177,6 +173,85 @@ async function openBook(id, speak){
   if(speak) startTTS();
 }
 
+// Hàm dùng chung để parse/làm sạch DOM chương (tránh lặp code giữa precacheChapter & showChapter)
+function prepareChapterBody(raw, ch, nextCh, updateAnchorTitle = false){
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  const body = doc.body;
+  if(ch.anchor){
+    let anc = ch.anchor;
+    try{ anc = decodeURIComponent(anc); }catch(e){}
+    const escAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(anc) : anc.replace(/["\\]/g, '\\$&');
+    const startEl = doc.getElementById(anc) || doc.querySelector(`[id="${escAnc}"], [name="${escAnc}"]`);
+    if(startEl){
+      if(updateAnchorTitle && /^H[1-6]$/i.test(startEl.tagName)){
+        const hText = cleanChapterTitle(startEl.textContent.trim().replace(/\s+/g, ' '));
+        if(hText && hText.length >= 3 && hText.length <= 100) ch.title = hText;
+      }
+      let endEl = null;
+      if(nextCh && nextCh.href === ch.href && nextCh.anchor){
+        let nAnc = nextCh.anchor;
+        try{ nAnc = decodeURIComponent(nAnc); }catch(e){}
+        const escNAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nAnc) : nAnc.replace(/["\\]/g, '\\$&');
+        endEl = doc.getElementById(nAnc) || doc.querySelector(`[id="${escNAnc}"], [name="${escNAnc}"]`);
+      }
+      try{
+        const range = doc.createRange();
+        range.setStartBefore(startEl);
+        if(endEl) range.setEndBefore(endEl);
+        else range.setEndAfter(body.lastChild || body);
+        const frag = range.cloneContents();
+        body.innerHTML = '';
+        body.appendChild(frag);
+      }catch(err){}
+    }
+  }
+  body.querySelectorAll('script,style,link,meta,iframe,object,embed,form,title').forEach(n => n.remove());
+  for(const s of body.querySelectorAll('svg')){
+    const im = s.querySelector('image'); const h = im && (im.getAttribute('href') || im.getAttribute('xlink:href'));
+    if(h){ const n = doc.createElement('img'); n.setAttribute('src', h); s.replaceWith(n); } else s.remove();
+  }
+  for(const el of body.querySelectorAll('*')){
+    for(const a of [...el.attributes]) if(!['src', 'colspan', 'rowspan'].includes(a.name)) el.removeAttribute(a.name);
+  }
+  const norm = s => (s || '').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g, '').trim();
+  const cleanTitle = cleanChapterTitle(ch.title) || ch.title;
+  const chNorm = norm(cleanTitle);
+  const origNorm = norm(ch.title);
+  if(chNorm || origNorm){
+    const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 5);
+    for(const el of headNodes){
+      if(el.querySelectorAll('p,div,table').length > 0) continue;
+      const rawTxt = el.textContent.trim();
+      const rawClean = cleanChapterTitle(rawTxt);
+      const txtNorm = norm(rawClean || rawTxt);
+      if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
+        el.remove();
+        continue;
+      }
+      if(rawTxt.length <= 120 && txtNorm && txtNorm.length >= 4 && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
+        el.remove();
+        continue;
+      }
+      if(cleanTitle && rawTxt.startsWith(cleanTitle)){
+        const remain = rawTxt.slice(cleanTitle.length).trim();
+        if(remain.length > 20){
+          if(/^H[1-6]$/i.test(el.tagName)){
+            const p = doc.createElement('p');
+            p.textContent = remain;
+            el.replaceWith(p);
+          } else {
+            el.textContent = remain;
+          }
+          break;
+        }
+      }
+      if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
+    }
+  }
+  trimParaLeadingSpaces(body);
+  return body;
+}
+
 // Precache chương kế tiếp để chuyển chương không độ trễ
 // shortcut: cache tối đa 4 chương để tiết kiệm RAM, giải phóng ngay khi vượt quá
 async function precacheChapter(idx){
@@ -186,44 +261,7 @@ async function precacheChapter(idx){
     const f = zget(R.zip, ch.href);
     if(!f) return;
     const raw = await f.async('string');
-    const doc = new DOMParser().parseFromString(raw, 'text/html');
-    const body = doc.body;
-
-    // Phân đoạn chương theo anchor nếu file chứa nhiều chương
-    if(ch.anchor){
-      let anc = ch.anchor;
-      try{ anc = decodeURIComponent(anc); }catch(e){}
-      const escAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(anc) : anc.replace(/["\\]/g, '\\$&');
-      const startEl = doc.getElementById(anc) || doc.querySelector(`[id="${escAnc}"], [name="${escAnc}"]`);
-      if(startEl){
-        let endEl = null;
-        const nextCh = R.chapters[idx + 1];
-        if(nextCh && nextCh.href === ch.href && nextCh.anchor){
-          let nAnc = nextCh.anchor;
-          try{ nAnc = decodeURIComponent(nAnc); }catch(e){}
-          const escNAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nAnc) : nAnc.replace(/["\\]/g, '\\$&');
-          endEl = doc.getElementById(nAnc) || doc.querySelector(`[id="${escNAnc}"], [name="${escNAnc}"]`);
-        }
-        try{
-          const range = doc.createRange();
-          range.setStartBefore(startEl);
-          if(endEl) range.setEndBefore(endEl);
-          else range.setEndAfter(body.lastChild || body);
-          const frag = range.cloneContents();
-          body.innerHTML = '';
-          body.appendChild(frag);
-        }catch(err){}
-      }
-    }
-
-    body.querySelectorAll('script,style,link,meta,iframe,object,embed,form,title').forEach(n => n.remove());
-    for(const s of body.querySelectorAll('svg')){
-      const im = s.querySelector('image'); const h = im && (im.getAttribute('href') || im.getAttribute('xlink:href'));
-      if(h){ const n = doc.createElement('img'); n.setAttribute('src', h); s.replaceWith(n); } else s.remove();
-    }
-    for(const el of body.querySelectorAll('*')){
-      for(const a of [...el.attributes]) if(!['src', 'colspan', 'rowspan'].includes(a.name)) el.removeAttribute(a.name);
-    }
+    const body = prepareChapterBody(raw, ch, R.chapters[idx + 1], false);
     const chImgUrls = [];
     for(const im of body.querySelectorAll('img')){
       im.setAttribute('loading', 'lazy');
@@ -235,43 +273,6 @@ async function precacheChapter(idx){
         im.src = u;
       } else im.remove();
     }
-    // Lọc tiêu đề trùng (chỉ xét thẻ tiêu đề hoặc p ngắn, không xóa thẻ div chứa nội dung)
-    const norm = s => (s || '').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g, '').trim();
-    const cleanTitle = cleanChapterTitle(ch.title) || ch.title;
-    const chNorm = norm(cleanTitle);
-    const origNorm = norm(ch.title);
-    if(chNorm || origNorm){
-      const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 5);
-      for(const el of headNodes){
-        if(el.querySelectorAll('p,div,table').length > 0) continue;
-        const rawTxt = el.textContent.trim();
-        const rawClean = cleanChapterTitle(rawTxt);
-        const txtNorm = norm(rawClean || rawTxt);
-        if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
-          el.remove();
-          continue;
-        }
-        if(rawTxt.length <= 120 && txtNorm && txtNorm.length >= 4 && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
-          el.remove();
-          continue;
-        }
-        if(cleanTitle && rawTxt.startsWith(cleanTitle)){
-          const remain = rawTxt.slice(cleanTitle.length).trim();
-          if(remain.length > 20){
-            if(/^H[1-6]$/i.test(el.tagName)){
-              const p = doc.createElement('p');
-              p.textContent = remain;
-              el.replaceWith(p);
-            } else {
-              el.textContent = remain;
-            }
-            break;
-          }
-        }
-        if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
-      }
-    }
-    trimParaLeadingSpaces(body);
     if(chapterCache.size >= 4){
       const oldestKey = chapterCache.keys().next().value;
       const oldVal = chapterCache.get(oldestKey);
@@ -287,7 +288,7 @@ async function showChapter(i, scroll=0, skipSaveProgress=false){
   stopTTS();
   const reqId = ++curChapterReq;
   i=Math.max(0,Math.min(R.chapters.length-1,i)); R.idx=i;
-  const ch=R.chapters[i], sc=$('scroller'), box=$('content');
+  const ch=R.chapters[i], box=$('content');
 
   // Chuẩn bị nội dung trước ngoài DOM, không xóa màn hình để tránh nháy trắng
   let newHtml = '';
@@ -305,51 +306,7 @@ async function showChapter(i, scroll=0, skipSaveProgress=false){
       const raw=await f.async('string');
       if(reqId !== curChapterReq) return; // Đã có thao tác chuyển chương mới hơn
 
-      let doc=new DOMParser().parseFromString(raw,'text/html');
-      const body=doc.body;
-
-      // Phân đoạn chương theo anchor nếu file chứa nhiều chương
-      if(ch.anchor){
-        let anc = ch.anchor;
-        try{ anc = decodeURIComponent(anc); }catch(e){}
-        const escAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(anc) : anc.replace(/["\\]/g, '\\$&');
-        const startEl = doc.getElementById(anc) || doc.querySelector(`[id="${escAnc}"], [name="${escAnc}"]`);
-        if(startEl){
-          if(/^H[1-6]$/i.test(startEl.tagName)){
-            const hText = cleanChapterTitle(startEl.textContent.trim().replace(/\s+/g, ' '));
-            if(hText && hText.length >= 3 && hText.length <= 100){
-              ch.title = hText;
-            }
-          }
-          let endEl = null;
-          const nextCh = R.chapters[i + 1];
-          if(nextCh && nextCh.href === ch.href && nextCh.anchor){
-            let nAnc = nextCh.anchor;
-            try{ nAnc = decodeURIComponent(nAnc); }catch(e){}
-            const escNAnc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(nAnc) : nAnc.replace(/["\\]/g, '\\$&');
-            endEl = doc.getElementById(nAnc) || doc.querySelector(`[id="${escNAnc}"], [name="${escNAnc}"]`);
-          }
-          try{
-            const range = doc.createRange();
-            range.setStartBefore(startEl);
-            if(endEl) range.setEndBefore(endEl);
-            else range.setEndAfter(body.lastChild || body);
-            const frag = range.cloneContents();
-            body.innerHTML = '';
-            body.appendChild(frag);
-          }catch(err){}
-        }
-      }
-
-      body.querySelectorAll('script,style,link,meta,iframe,object,embed,form,title').forEach(n=>n.remove());
-
-      for(const s of body.querySelectorAll('svg')){
-        const im=s.querySelector('image'); const h=im&&(im.getAttribute('href')||im.getAttribute('xlink:href'));
-        if(h){ const n=doc.createElement('img'); n.setAttribute('src',h); s.replaceWith(n);} else s.remove();
-      }
-      for(const el of body.querySelectorAll('*')){
-        for(const a of [...el.attributes]) if(!['src','colspan','rowspan'].includes(a.name)) el.removeAttribute(a.name);
-      }
+      const body = prepareChapterBody(raw, ch, R.chapters[i + 1], true);
 
       // Đánh dấu ảnh để nạp bất đồng bộ ngầm, ưu tiên đưa chữ lên trước!
       let imgIdx = 0;
@@ -365,45 +322,6 @@ async function showChapter(i, scroll=0, skipSaveProgress=false){
           pendingImgEntries.push({ pId, entry: e });
         } else im.remove();
       }
-
-      // Lọc bỏ tiêu đề chương bị trùng nếu đầu nội dung body đã có sẵn tiêu đề
-      // TUYỆT ĐỐI không xóa thẻ div hoặc thẻ chứa nhiều đoạn văn
-      const norm = s => (s||'').toLowerCase().replace(/[\s\-_:.,!?'"“”‘’]+/g,'').trim();
-      const cleanTitle = cleanChapterTitle(ch.title) || ch.title;
-      const chNorm = norm(cleanTitle);
-      const origNorm = norm(ch.title);
-      if(chNorm || origNorm){
-        const headNodes = [...body.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].slice(0, 5);
-        for(const el of headNodes){
-          if(el.querySelectorAll('p,div,table').length > 0) continue;
-          const rawTxt = el.textContent.trim();
-          const rawClean = cleanChapterTitle(rawTxt);
-          const txtNorm = norm(rawClean || rawTxt);
-          if(txtNorm && (txtNorm === origNorm || txtNorm === chNorm)){
-            el.remove();
-            continue;
-          }
-          if(rawTxt.length <= 120 && txtNorm && txtNorm.length >= 4 && (chNorm.length >= 8 ? (chNorm.startsWith(txtNorm) || txtNorm.startsWith(chNorm) || chNorm.endsWith(txtNorm)) : (txtNorm === chNorm || txtNorm === origNorm))){
-            el.remove();
-            continue;
-          }
-          if(cleanTitle && rawTxt.startsWith(cleanTitle)){
-            const remain = rawTxt.slice(cleanTitle.length).trim();
-            if(remain.length > 20){
-              if(/^H[1-6]$/i.test(el.tagName)){
-                const p = doc.createElement('p');
-                p.textContent = remain;
-                el.replaceWith(p);
-              } else {
-                el.textContent = remain;
-              }
-              break;
-            }
-          }
-          if(rawTxt.length > 80 && !chNorm.startsWith(txtNorm)) break;
-        }
-      }
-      trimParaLeadingSpaces(body);
       newHtml = body.innerHTML;
       if(!body.textContent.trim() && !body.querySelector('img')) newHtml = '<p style="color:var(--muted)">(Chương trống)</p>';
     }catch(e){
@@ -477,7 +395,6 @@ document.addEventListener('visibilitychange', () => {
 
 async function closeReader(fromPopState = false){
   stopTTS(); relWakeLock(); await saveProgress();
-  exitReaderFullscreen();
   imgUrls.forEach(URL.revokeObjectURL); imgUrls = [];
   for(const c of chapterCache.values()) c.imgUrls?.forEach(URL.revokeObjectURL);
   chapterCache.clear();
@@ -497,12 +414,11 @@ addEventListener('popstate', () => {
 });
 $('prev').onclick = () => { setReadScroll(0); showChapter(R.idx - 1); };
 $('next').onclick = () => { setReadScroll(0); showChapter(R.idx + 1); };
-function setMin(m, fromSync = false){
+function setMin(m, { fromSync = false } = {}){
   $('rtop')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
   if(!fromSync && typeof cloudSaveSettings === 'function') cloudSaveSettings();
 }
-if($('fold')) $('fold').onclick=()=>setMin(true);
 $('foldToggle').onclick=()=>{
   const isMin = $('rtop').classList.contains('min');
   setMin(!isMin);
@@ -555,6 +471,7 @@ $('cq').addEventListener('input',debounce(openDD,150));
 $('cPaste').onclick=async()=>{ try{ $('cq').value=await navigator.clipboard.readText(); openDD(); }catch(e){ toast('Không đọc được clipboard'); } };
 $('dd').addEventListener('click',e=>{
   const it=e.target.closest('.it'); if(!it) return;
+  if($('cq').value){ $('cq').value=''; }
   closeDD(); showChapter(+it.dataset.i);
 });
 document.addEventListener('click',e=>{

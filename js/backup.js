@@ -4,7 +4,6 @@
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW lỗi', e));
 }
-navigator.storage?.persist?.().catch(() => {});
 
 // 2. Cài lên màn hình chính
 let installEvt = null;
@@ -78,17 +77,17 @@ async function restoreFile(file) {
     }
     if (meta.app !== 'EBH' && meta.app !== 'EbookByHeu' || !Array.isArray(meta.books)) throw new Error('Không phải file sao lưu của EbookByHeu');
     for (let i = 0; i < meta.books.length; i++) {
-      const p = meta.books[i], cur = books.find(b => b.name === p.name && b.size === p.size);
+      const p = meta.books[i], pKey = canonicalBookKey(p.name);
+      const cur = books.find(b => canonicalBookKey(b.name) === pKey);
       if (cur) { await applyProg(cur, p); ok++; }
       else if (zip && zip.file(`books/${i}.epub`)) {
         try { await addBlob(await zip.file(`books/${i}.epub`).async('blob'), p.name + '.epub', p); ok++; }
         catch (e) { miss++; }
       } else miss++;
     }
-    books = await dbAll();
     toast(`Đã khôi phục ${ok} sách` + (miss ? `, bỏ qua ${miss} (chưa có file EPUB)` : ''), 4500);
   } catch (e) { toast('Khôi phục lỗi: ' + e.message, 4500); }
-  busy(false); refresh();
+  busy(false); await refresh();
 }
 
 // 4. Menu ở nút cài đặt góc phải header
@@ -114,8 +113,11 @@ menuEl.innerHTML = `
   <button data-a="tabs">Ẩn / hiện thanh tab</button>
   <input type="file" id="restoreFile" accept=".json,.zip,application/json,application/zip" hidden>`;
 document.body.appendChild(menuEl);
-if (typeof applyTheme === 'function') applyTheme(localStorage.getItem('ebh_theme') || 'dark', false);
-$('hdrBtn').onclick = e => { e.stopPropagation(); menuEl.classList.toggle('hidden'); };
+$('hdrBtn').onclick = e => {
+  e.stopPropagation();
+  if (typeof closeBookMenu === 'function') closeBookMenu();
+  menuEl.classList.toggle('hidden');
+};
 document.addEventListener('click', e => { if (!e.target.closest('.pop')) menuEl.classList.add('hidden'); });
 menuEl.addEventListener('click', e => {
   const a = e.target.closest('button[data-a]')?.dataset.a; if (!a) return;

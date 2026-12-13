@@ -1,7 +1,7 @@
 /* Service worker: cache app shell để chạy offline. Đổi VERSION khi cần ép cập nhật. */
-const VERSION = 'ebh-v88';
-const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css?v=88',
-  'js/utils.js?v=88', 'js/epub.js?v=88', 'js/epub.worker.js', 'js/library.js?v=88', 'js/offline-tts.js?v=88', 'js/reader.js?v=88', 'js/backup.js?v=88', 'js/supabase.js?v=88',
+const VERSION = 'ebh-v89';
+const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css?v=89',
+  'js/utils.js?v=89', 'js/epub.js?v=89', 'js/epub.worker.js', 'js/library.js?v=89', 'js/offline-tts.js?v=89', 'js/reader.js?v=89', 'js/backup.js?v=89', 'js/supabase.js?v=89',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -17,9 +17,12 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET') return;
   const url = new URL(r.url);
   if (url.origin !== location.origin) {
-    if (url.hostname === 'cdn.jsdelivr.net' && /onnxruntime-web|piper-wasm/.test(url.pathname)) {
+    const isTtsRuntime = url.hostname === 'cdn.jsdelivr.net' && /onnxruntime-web|piper-wasm/.test(url.pathname);
+    const isOfflineVendor = (url.hostname === 'cdnjs.cloudflare.com' && /jszip\.min\.js/.test(url.pathname))
+      || (url.hostname === 'cdn.jsdelivr.net' && /@supabase\/supabase-js/.test(url.pathname));
+    if (isTtsRuntime || isOfflineVendor) {
       e.respondWith(
-        caches.open('ebh-tts-runtime').then(c => c.match(r).then(cached => cached || fetch(r).then(res => {
+        caches.open(isTtsRuntime ? 'ebh-tts-runtime' : VERSION).then(c => c.match(r).then(cached => cached || fetch(r).then(res => {
           if (res.ok) c.put(r, res.clone());
           return res;
         })))
