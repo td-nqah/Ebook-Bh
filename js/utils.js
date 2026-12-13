@@ -89,7 +89,7 @@ const THEMES = {
   sand: { name: 'Vàng cát', bar: '#e0ceb7' }
 };
 
-function applyTheme(id, notify = false) {
+function applyTheme(id, notify = false, fromSync = false) {
   const key = THEMES[id] ? id : 'dark';
   document.documentElement.dataset.theme = key;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[key].bar);
@@ -100,6 +100,7 @@ function applyTheme(id, notify = false) {
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   if (notify) toast('Giao diện: ' + THEMES[key].name, 1400);
+  if (!fromSync && notify && typeof cloudSaveSettings === 'function') cloudSaveSettings();
 }
 
 document.addEventListener('click', e => {
@@ -109,6 +110,6 @@ document.addEventListener('click', e => {
   applyTheme(btn.dataset.themeOpt, true);
 });
 
-applyTheme((() => { try { return localStorage.getItem('ebh_theme'); } catch (e) { return null; } })() || 'dark', false);
+applyTheme((() => { try { return localStorage.getItem('ebh_theme'); } catch (e) { return null; } })() || 'dark', false, true);
 
 

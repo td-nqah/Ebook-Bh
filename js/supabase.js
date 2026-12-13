@@ -1,12 +1,31 @@
-/* ============ Supabase Shared Cloud Sync ============ */
+/* ============ Supabase Shared Cloud Sync (Unified Personal Sync) ============ */
 const SUPABASE_URL = 'https://ylqrqgmeehbwfaticdyl.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tIa-8qUDYfz-YcbT53Acgg_6mjEvvmQ';
+const SETTINGS_ID = '00000000-0000-0000-0000-000000000001';
 
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+function canonicalBookKey(name){
+  return String(name || '').normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
 
 // URL CDN ảnh bìa trực tiếp từ Supabase Storage (kèm ?t= để phá cache khi đổi bìa)
 function getCloudCoverUrl(id, v){
   return `${SUPABASE_URL}/storage/v1/object/public/epubs/covers/${id}.jpg${v ? `?t=${v}` : ''}`;
+}
+
+async function fetchCloudCoverDataUrl(id, v){
+  if(!navigator.onLine || !id) return null;
+  try{
+    const res = await fetch(getCloudCoverUrl(id, v || Date.now()), { cache: 'no-store' });
+    if(!res.ok) return null;
+    const blob = await res.blob();
+    if(!blob || blob.size === 0) return null;
+    if(typeof toStorableCover === 'function') return await toStorableCover(blob);
+    return await blobToDataUrl(blob);
+  }catch(e){
+    return null;
+  }
 }
 
 async function cloudSaveCover(id, blob){
@@ -78,22 +97,22 @@ function dataUrlToBlob(url){
 }
 
 async function cloudSaveMeta(meta){
-  if(!sb || !meta || !meta.id) return;
+  if(!sb || !meta || !meta.id || meta.id === SETTINGS_ID) return;
   try{
     const clean = { ...meta };
-    // Nếu cover là Blob, tải ngầm lên Supabase Storage CDN và lưu đường link CDN
+    // Nếu cover là Blob hoặc dataURL, tải ngầm lên Supabase Storage CDN và lưu đường link CDN
     if(clean.cover instanceof Blob){
+      const storable = typeof toStorableCover === 'function' ? await toStorableCover(clean.cover) : null;
       try{
-        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, clean.cover);
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, storable || clean.cover);
       }catch(e){}
-      const cdnUrl = await cloudSaveCover(clean.id, clean.cover);
+      await cloudSaveCover(clean.id, clean.cover);
       clean.cover = getCloudCoverUrl(clean.id, clean.coverUpdatedAt);
     }else if(typeof clean.cover === 'string' && clean.cover.startsWith('data:')){
-      // Nếu là dataURL, cố gắng đẩy lên CDN để siêu nhẹ
       const blob = await dataUrlToBlob(clean.cover);
       if(blob){
         try{
-          if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, blob);
+          if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, clean.cover);
         }catch(e){}
         const cdnUrl = await cloudSaveCover(clean.id, blob);
         if(cdnUrl) clean.cover = getCloudCoverUrl(clean.id, clean.coverUpdatedAt);
@@ -104,7 +123,7 @@ async function cloudSaveMeta(meta){
       try{
         const { data: cur } = await sb.from('books').select('data').eq('id', clean.id).single();
         if(cur?.data?.cover) clean.cover = cur.data.cover;
-        else clean.cover = getCloudCoverUrl(clean.id);
+        else clean.cover = getCloudCoverUrl(clean.id, clean.coverUpdatedAt);
       }catch(e){}
     }
     const updated_at = clean.updatedAt || Date.now();
@@ -117,7 +136,7 @@ async function cloudSaveMeta(meta){
 }
 
 async function cloudDeleteBook(id){
-  if(!sb || !id) return;
+  if(!sb || !id || id === SETTINGS_ID) return;
   try{
     const deletedAt = Date.now();
     await sb.storage.from('epubs').remove([`${id}.epub`, `covers/${id}.jpg`]);
@@ -166,16 +185,175 @@ async function cloudGetFile(id){
 
 // Lưu tiến độ đọc riêng biệt (KHÔNG upload EPUB, KHÔNG upload bìa)
 async function cloudSaveProgress(id, chapter, scroll, progressUpdatedAt){
-  if(!sb || !id) return;
+  if(!sb || !id || id === SETTINGS_ID) return;
   try{
     const { data: cur } = await sb.from('books').select('data').eq('id', id).single();
-    if(cur?.data){
+    if(cur?.data && !cur.data.deleted){
       const data = { ...cur.data, chapter, scroll, progressUpdatedAt, opened: progressUpdatedAt, updatedAt: progressUpdatedAt };
       await sb.from('books').upsert({ id, data, updated_at: progressUpdatedAt });
     }
   }catch(e){
     console.warn('Supabase save progress error:', e);
   }
+}
+
+/* ============ Đồng bộ cài đặt giao diện & đọc truyện giữa mọi thiết bị ============ */
+function collectLocalSettings(){
+  let readerSet = {};
+  try{ readerSet = JSON.parse(localStorage.getItem('xt-set') || '{}'); }catch(e){}
+  return {
+    id: SETTINGS_ID,
+    isSettings: true,
+    theme: localStorage.getItem('ebh_theme') || 'dark',
+    fs: readerSet.fs ?? 17,
+    lh: readerSet.lh ?? 1.6,
+    ff: readerSet.ff ?? '',
+    voice: readerSet.voice ?? 'edge:vi-VN-NamMinhNeural',
+    indent: typeof readerSet.indent === 'boolean' ? readerSet.indent : true,
+    minBar: !!localStorage.getItem('xt-min'),
+    updatedAt: +(localStorage.getItem('ebh_settings_updated_at') || 0)
+  };
+}
+
+function applyRemoteSettings(remote){
+  if(!remote || !remote.isSettings) return;
+  const localTs = +(localStorage.getItem('ebh_settings_updated_at') || 0);
+  const remoteTs = remote.updatedAt || 0;
+  if(remoteTs <= localTs) return;
+  try{ localStorage.setItem('ebh_settings_updated_at', String(remoteTs)); }catch(e){}
+  if(remote.theme && typeof applyTheme === 'function'){
+    applyTheme(remote.theme, false, true);
+  }
+  if(typeof S === 'object' && S){
+    if(typeof remote.fs === 'number') S.fs = remote.fs;
+    if(typeof remote.lh === 'number') S.lh = remote.lh;
+    if(typeof remote.ff === 'string') S.ff = remote.ff;
+    if(typeof remote.voice === 'string') S.voice = remote.voice;
+    if(typeof remote.indent === 'boolean') S.indent = remote.indent;
+    if(typeof applySet === 'function') applySet(true);
+  }
+  if(typeof remote.minBar === 'boolean' && typeof setMin === 'function'){
+    setMin(remote.minBar, true);
+  }
+}
+
+let settingsSaveTimer = null;
+function cloudSaveSettings(){
+  if(!sb) return;
+  const now = Date.now();
+  try{ localStorage.setItem('ebh_settings_updated_at', String(now)); }catch(e){}
+  clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = setTimeout(async () => {
+    try{
+      const payload = collectLocalSettings();
+      payload.updatedAt = +(localStorage.getItem('ebh_settings_updated_at') || Date.now());
+      await sb.from('books').upsert({ id: SETTINGS_ID, data: payload, updated_at: payload.updatedAt });
+    }catch(e){
+      console.warn('Supabase save settings error:', e);
+    }
+  }, 350);
+}
+
+/* ============ Chuyển ID sách local sang ID chuẩn trên Cloud khi cùng tên sách ============ */
+async function migrateLocalBookId(oldId, newId, mergedMeta){
+  if(!oldId || !newId || oldId === newId) return false;
+  try{
+    const fileData = await dbGetFile(oldId);
+    if(!fileData) return false;
+    await idbPutFileLocal(newId, fileData);
+    try{
+      const tocData = await dbGetToc(oldId);
+      if(tocData) await idbPutTocLocal(newId, tocData);
+    }catch(e){}
+    await idbPutMetaLocal({ ...mergedMeta, id: newId });
+    await idbDelLocal(oldId);
+    if(typeof coverUrls !== 'undefined' && coverUrls[oldId]){
+      if(coverUrls[oldId].startsWith('blob:')) URL.revokeObjectURL(coverUrls[oldId]);
+      delete coverUrls[oldId];
+    }
+    if(typeof coverRefs !== 'undefined') delete coverRefs[oldId];
+    return true;
+  }catch(e){
+    console.warn('Migrate book ID error:', e);
+    return false;
+  }
+}
+
+/* ============ Hàm hòa giải chuẩn duy nhất cho cả Polling & Realtime ============ */
+async function mergeBookFromRemote(lb, cb){
+  const id = cb.id;
+  const localProgTs = lb ? (lb.progressUpdatedAt || lb.opened || lb.updatedAt || 0) : 0;
+  const cloudProgTs = cb.progressUpdatedAt || cb.opened || cb.updatedAt || 0;
+  const localUpd = lb?.updatedAt || 0;
+  const cloudUpd = cb.updatedAt || 0;
+  const localCovTs = lb?.coverUpdatedAt || 0;
+  const cloudCovTs = cb.coverUpdatedAt || 0;
+
+  const cloudProgNewer = !lb
+    || cloudProgTs > localProgTs
+    || ((lb.chapter || 0) === 0 && !lb.opened && (cb.chapter || 0) > 0);
+  const cloudMetaNewer = !lb || cloudUpd > localUpd;
+  const cloudOpenedNewer = (cb.opened || 0) > (lb?.opened || 0);
+  const cloudCoverNewer = !lb || cloudCovTs > localCovTs;
+  const cloudEarlierAdded = !!(cb.added && lb?.added && cb.added < lb.added);
+  const localNeedsOfflineCover = typeof lb?.cover === 'string' && lb.cover.startsWith('http');
+
+  if(!cloudProgNewer && !cloudMetaNewer && !cloudOpenedNewer && !cloudCoverNewer && !cloudEarlierAdded && !localNeedsOfflineCover){
+    return { changed: false, merged: lb };
+  }
+
+  const merged = { ...(lb || {}), ...cb, id };
+
+  // Tiến độ: ưu tiên mốc đọc mới hơn (hỗ trợ cả đọc lùi chương & cuộn trong chương)
+  if(lb && !cloudProgNewer){
+    merged.chapter = lb.chapter;
+    merged.scroll = lb.scroll;
+    merged.progressUpdatedAt = lb.progressUpdatedAt || localProgTs;
+  } else {
+    merged.chapter = cb.chapter || 0;
+    merged.scroll = cb.scroll || 0;
+    merged.progressUpdatedAt = cloudProgTs;
+  }
+
+  // Trạng thái ghim/lưu trữ: lấy từ bản cập nhật mới hơn
+  if(lb && !cloudMetaNewer){
+    merged.pinned = lb.pinned;
+    merged.archived = lb.archived;
+    merged.completed = lb.completed;
+  }
+
+  merged.updatedAt = Math.max(localUpd, cloudUpd, merged.progressUpdatedAt || 0);
+  merged.opened = Math.max(lb?.opened || 0, cb.opened || 0);
+  if(lb?.added && cb.added) merged.added = Math.min(lb.added, cb.added);
+  else merged.added = lb?.added || cb.added || Date.now();
+
+  // Ảnh bìa: nếu Cloud mới hơn hoặc local đang giữ link http -> tải về lưu thẳng dataURL offline vào IndexedDB
+  if(cloudCoverNewer || localNeedsOfflineCover){
+    const covTs = Math.max(localCovTs, cloudCovTs);
+    merged.coverUpdatedAt = covTs;
+    const fetchedDataUrl = await fetchCloudCoverDataUrl(id, covTs);
+    if(fetchedDataUrl){
+      merged.cover = fetchedDataUrl;
+      try{ if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, fetchedDataUrl); }catch(e){}
+      if(typeof coverRefs !== 'undefined') delete coverRefs[id];
+      if(typeof coverUrls !== 'undefined') delete coverUrls[id];
+    } else {
+      merged.cover = getCloudCoverUrl(id, covTs);
+      if(cloudCoverNewer){
+        try{ await idb('covers', 'readwrite', s => s.delete(id)); }catch(e){}
+        if(typeof coverRefs !== 'undefined') delete coverRefs[id];
+        if(typeof coverUrls !== 'undefined') delete coverUrls[id];
+      }
+    }
+  } else if(lb && typeof lb.cover === 'string' && lb.cover.startsWith('data:image/')){
+    merged.cover = lb.cover;
+    merged.coverUpdatedAt = localCovTs;
+  } else if(!merged.cover){
+    merged.cover = getCloudCoverUrl(id, merged.coverUpdatedAt);
+  }
+
+  await idbPutMetaLocal(merged);
+  return { changed: true, merged };
 }
 
 let syncing = false;
@@ -192,14 +370,17 @@ function saveCloudCatalogCache() {
     const slim = cloudCatalog.map(b => ({
       id: b.id, name: b.name, size: b.size, total: b.total,
       added: b.added, updatedAt: b.updatedAt, opened: b.opened,
+      coverUpdatedAt: b.coverUpdatedAt || 0,
+      progressUpdatedAt: b.progressUpdatedAt || 0,
       chapter: b.chapter, scroll: b.scroll, completed: b.completed,
-      cover: getCloudCoverUrl(b.id)
+      pinned: !!b.pinned, archived: !!b.archived,
+      cover: getCloudCoverUrl(b.id, b.coverUpdatedAt)
     }));
     localStorage.setItem('ebh_cloud_catalog', JSON.stringify(slim));
   } catch (e) {}
 }
 
-/* Đồng bộ 2 chiều với kho sách chung trên Supabase (chỉ đồng bộ tiến độ sách đã tải offline, không tự tải file nền) */
+/* Đồng bộ 2 chiều toàn diện: Tủ sách + Ảnh bìa + Tiến độ + Xóa + Cài đặt cá nhân */
 async function syncWithCloud(){
   if(!sb || syncing) return;
   syncing = true;
@@ -208,32 +389,71 @@ async function syncWithCloud(){
     if(error) throw error;
 
     const cloudBooks = {};
+    const cloudByName = {};
     const nextCatalog = [];
+    let cloudSettings = null;
+
     for(const r of (rows || [])){
-      if(r?.data){
-        const item = { ...r.data, updatedAt: r.data.updatedAt || r.updated_at || 0 };
-        cloudBooks[r.id] = item;
-        if(!item.deleted){
-          nextCatalog.push({
-            ...item,
-            cover: (typeof item.cover === 'string' && item.cover.startsWith('http')) ? item.cover : getCloudCoverUrl(r.id)
-          });
+      if(!r?.data) continue;
+      if(r.id === SETTINGS_ID || r.data.isSettings){
+        cloudSettings = { ...r.data, updatedAt: r.data.updatedAt || r.updated_at || 0 };
+        continue;
+      }
+      const item = { ...r.data, id: r.id, updatedAt: r.data.updatedAt || r.updated_at || 0 };
+      cloudBooks[r.id] = item;
+      if(!item.deleted){
+        const k = canonicalBookKey(item.name);
+        if(k && (!cloudByName[k] || (item.updatedAt || 0) > (cloudByName[k].updatedAt || 0))){
+          cloudByName[k] = item;
         }
+        nextCatalog.push({
+          ...item,
+          cover: getCloudCoverUrl(r.id, item.coverUpdatedAt)
+        });
       }
     }
     cloudCatalog = nextCatalog;
     cloudLoaded = true;
     saveCloudCatalogCache();
 
+    // 0. Đồng bộ cài đặt giao diện & đọc truyện
+    const localSettings = collectLocalSettings();
+    if(cloudSettings && (cloudSettings.updatedAt || 0) > (localSettings.updatedAt || 0)){
+      applyRemoteSettings(cloudSettings);
+    } else if(!cloudSettings || (localSettings.updatedAt || 0) > (cloudSettings.updatedAt || 0)){
+      if(localSettings.updatedAt > 0 || !cloudSettings){
+        const ts = localSettings.updatedAt || Date.now();
+        localSettings.updatedAt = ts;
+        try{ localStorage.setItem('ebh_settings_updated_at', String(ts)); }catch(e){}
+        await sb.from('books').upsert({ id: SETTINGS_ID, data: localSettings, updated_at: ts });
+      }
+    }
+
     const localBooks = await dbAll();
     const localMap = {};
     for(const b of localBooks) localMap[b.id] = b;
-
-    // Lấy toàn bộ danh sách key file có sẵn bằng 1 câu truy vấn getAllKeys() duy nhất
     const localFileKeySet = new Set(typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : []);
     let metaChanged = false;
 
-    // 1. Đồng bộ metadata/tiến độ từ Cloud về CHỈ cho những sách đã tải file offline trên máy
+    // 0.5. Tự động hợp nhất sách trùng tên nhưng lệch ID (VD: đổi ảnh bìa làm lệch dung lượng file vài KB)
+    for(const lb of [...localBooks]){
+      if(cloudBooks[lb.id] || !localFileKeySet.has(lb.id)) continue;
+      const k = canonicalBookKey(lb.name);
+      const targetCloud = k && cloudByName[k];
+      if(targetCloud && targetCloud.id !== lb.id && !localFileKeySet.has(targetCloud.id)){
+        const { merged } = await mergeBookFromRemote(lb, targetCloud);
+        const ok = await migrateLocalBookId(lb.id, targetCloud.id, merged);
+        if(ok){
+          delete localMap[lb.id];
+          localFileKeySet.delete(lb.id);
+          localFileKeySet.add(targetCloud.id);
+          localMap[targetCloud.id] = { ...merged, id: targetCloud.id };
+          metaChanged = true;
+        }
+      }
+    }
+
+    // 1. Đồng bộ metadata/tiến độ/bìa/xóa từ Cloud về local
     for(const id of Object.keys(cloudBooks)){
       const cb = cloudBooks[id];
       const lb = localMap[id];
@@ -248,65 +468,36 @@ async function syncWithCloud(){
         continue;
       }
       if(!hasLocalFile) continue;
-      // Hòa giải xung đột Whispersync: ưu tiên chương đọc xa hơn, timestamp/lượt mở/ảnh bìa mới hơn, và giữ ngày thêm gốc
-      const cloudFurther = (cb.chapter || 0) > (lb?.chapter || 0);
-      const cloudNewer = (cb.updatedAt || 0) > (lb?.updatedAt || 0);
-      const cloudOpenedNewer = (cb.opened || 0) > (lb?.opened || 0);
-      const cloudCoverNewer = (cb.coverUpdatedAt || 0) > (lb?.coverUpdatedAt || 0);
-      const cloudEarlierAdded = !!(cb.added && lb?.added && cb.added < lb.added);
-      if(!lb || cloudFurther || cloudNewer || cloudOpenedNewer || cloudCoverNewer || cloudEarlierAdded){
+      const res = await mergeBookFromRemote(lb, cb);
+      if(res.changed){
         metaChanged = true;
-        const merged = { ...(lb || {}), ...cb };
-        if(lb && !cloudFurther && !cloudNewer){
-          merged.chapter = lb.chapter;
-          merged.scroll = lb.scroll;
-          merged.pinned = lb.pinned;
-          merged.archived = lb.archived;
-          merged.updatedAt = Math.max(lb.updatedAt || 0, cb.updatedAt || 0);
-        }
-        merged.opened = Math.max(lb?.opened || 0, cb.opened || 0);
-        if(lb?.added && cb.added) merged.added = Math.min(lb.added, cb.added);
-        if(cloudCoverNewer){
-          merged.coverUpdatedAt = cb.coverUpdatedAt;
-          merged.cover = getCloudCoverUrl(id, cb.coverUpdatedAt);
-          try{ await idb('covers', 'readwrite', s => s.delete(id)); }catch(e){}
-          if(typeof coverRefs !== 'undefined') delete coverRefs[id];
-          if(typeof coverUrls !== 'undefined') delete coverUrls[id];
-        } else if(typeof merged.cover === 'string' && merged.cover.startsWith('data:')){
-          const blob = await dataUrlToBlob(merged.cover);
-          if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, blob);
-          merged.cover = blob || merged.cover;
-        }else if(typeof merged.cover === 'string' && merged.cover.startsWith('http')){
-          merged.cover = getCloudCoverUrl(id, merged.coverUpdatedAt);
-        }else if(!(merged.cover instanceof Blob)){
-          merged.cover = null;
-        }
-        if(!merged.cover && (lb?.cover || coverRefs[id])) merged.cover = lb?.cover || coverRefs[id];
-        if(!merged.cover) merged.cover = getCloudCoverUrl(id, merged.coverUpdatedAt);
-        await idbPutMetaLocal(merged);
-        localMap[id] = merged;
+        localMap[id] = res.merged;
       }
     }
 
-    // Làm mới giao diện
     if(metaChanged && typeof refresh === 'function') await refresh();
     else if(typeof renderLib === 'function') renderLib();
 
-    // 2. Đẩy metadata/tiến độ local lên Cloud nếu Cloud chưa có hoặc local mới hơn (không upload ruột .epub nặng)
+    // 2. Đẩy metadata/tiến độ/bìa local mới hơn lên Cloud
     let catalogDirty = false;
-    for(const lb of localBooks){
-      if(!localMap[lb.id]) continue;
-      const cb = cloudBooks[lb.id];
+    for(const id of Object.keys(localMap)){
+      if(!localFileKeySet.has(id)) continue;
+      const curLocal = localMap[id];
+      const cb = cloudBooks[id];
       if(cb?.deleted){
-        const reAdded = localFileKeySet.has(lb.id) && (lb.added || 0) > (cb.updatedAt || 0);
+        const reAdded = (curLocal.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
-      const curLocal = localMap[lb.id];
-      const needMetaUpload = !cb || ((curLocal.updatedAt || 0) > (cb.updatedAt || 0)) || ((curLocal.chapter || 0) > (cb.chapter || 0)) || ((curLocal.opened || 0) > (cb.opened || 0)) || ((curLocal.coverUpdatedAt || 0) > (cb.coverUpdatedAt || 0)) || (curLocal.added && cb.added && curLocal.added < cb.added);
+      const needMetaUpload = !cb
+        || ((curLocal.updatedAt || 0) > (cb.updatedAt || 0))
+        || ((curLocal.progressUpdatedAt || 0) > (cb.progressUpdatedAt || 0))
+        || ((curLocal.opened || 0) > (cb.opened || 0))
+        || ((curLocal.coverUpdatedAt || 0) > (cb.coverUpdatedAt || 0))
+        || (curLocal.added && cb.added && curLocal.added < cb.added);
       if(needMetaUpload){
         await cloudSaveMeta(curLocal);
         const idx = cloudCatalog.findIndex(x => x.id === curLocal.id);
-        const catItem = { ...curLocal, cover: getCloudCoverUrl(curLocal.id) };
+        const catItem = { ...curLocal, cover: getCloudCoverUrl(curLocal.id, curLocal.coverUpdatedAt) };
         if(idx >= 0) cloudCatalog[idx] = catItem;
         else cloudCatalog.push(catItem);
         catalogDirty = true;
@@ -345,7 +536,7 @@ async function handleRealtimeChange(payload){
     const { eventType, new: newRow, old: oldRow } = payload;
     if(eventType === 'DELETE'){
       const id = oldRow?.id;
-      if(id){
+      if(id && id !== SETTINGS_ID){
         cloudCatalog = cloudCatalog.filter(x => x.id !== id);
         saveCloudCatalogCache();
         await idbDelLocal(id);
@@ -355,53 +546,54 @@ async function handleRealtimeChange(payload){
     }
     const remote = newRow?.data;
     if(!remote || !remote.id) return;
+
+    // Cài đặt giao diện/đọc truyện đồng bộ tức thì
+    if(newRow.id === SETTINGS_ID || remote.isSettings){
+      applyRemoteSettings({ ...remote, updatedAt: remote.updatedAt || newRow.updated_at || 0 });
+      return;
+    }
+
     if(remote.deleted){
       cloudCatalog = cloudCatalog.filter(x => x.id !== remote.id);
       saveCloudCatalogCache();
       await idbDelLocal(remote.id);
+      if(typeof R !== 'undefined' && R && R.meta?.id === remote.id && typeof closeReader === 'function'){
+        closeReader(false);
+      }
       if(typeof refresh === 'function') refresh();
       return;
     }
 
-    // Cập nhật danh mục Thư viện Cloud
     const catIdx = cloudCatalog.findIndex(x => x.id === remote.id);
-    const catItem = { ...remote, cover: getCloudCoverUrl(remote.id) };
+    const catItem = { ...remote, cover: getCloudCoverUrl(remote.id, remote.coverUpdatedAt) };
     if(catIdx >= 0) cloudCatalog[catIdx] = catItem;
     else cloudCatalog.push(catItem);
     saveCloudCatalogCache();
 
-    // Xử lý Whispersync khi đang mở đọc truyện này
+    // Whispersync khi đang mở đọc truyện này
     if(typeof R !== 'undefined' && R && R.meta && R.meta.id === remote.id){
       const remoteCh = remote.chapter || 0;
       const remoteScroll = remote.scroll || 0;
-      const remoteTime = remote.updatedAt || 0;
-      const localTime = R.meta.opened || 0;
-      if(remoteCh > R.idx || (remoteCh === R.idx && remoteTime > localTime && Math.abs(remoteScroll - (typeof getReadScroll === 'function' ? getReadScroll() : 0)) > 200)){
+      const remoteProgTs = remote.progressUpdatedAt || remote.updatedAt || 0;
+      const localProgTs = R.meta.progressUpdatedAt || R.meta.opened || 0;
+      if(remoteProgTs > localProgTs && (remoteCh !== R.idx || Math.abs(remoteScroll - (typeof getReadScroll === 'function' ? getReadScroll() : 0)) > 200)){
         if(typeof toast === 'function') toast(`Đồng bộ từ thiết bị khác: Chương ${remoteCh + 1}`, 2200);
         R.meta.chapter = remoteCh;
         R.meta.scroll = remoteScroll;
-        await idbPutMetaLocal(remote);
+        R.meta.progressUpdatedAt = remoteProgTs;
+        R.meta.opened = Math.max(R.meta.opened || 0, remote.opened || remoteProgTs);
+        await mergeBookFromRemote(R.meta, remote);
         if(typeof showChapter === 'function') showChapter(remoteCh, remoteScroll, true);
         return;
       }
     }
 
-    // Chỉ cập nhật metadata local nếu sách đã được tải offline trên máy
     const hasLocalFile = !!(await dbGetFile(remote.id));
     if(hasLocalFile){
       const localBooks = await dbAll();
       const local = localBooks.find(b => b.id === remote.id);
-      if(!local || (remote.updatedAt || 0) > (local.updatedAt || 0) || (remote.chapter || 0) > (local.chapter || 0)){
-        if(typeof remote.cover === 'string' && remote.cover.startsWith('data:')){
-          const blob = await dataUrlToBlob(remote.cover);
-          if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(remote.id, blob);
-          remote.cover = blob || remote.cover;
-        }
-        if(!remote.cover && (local?.cover || coverRefs[remote.id])) remote.cover = local?.cover || coverRefs[remote.id];
-        if(!remote.cover) remote.cover = getCloudCoverUrl(remote.id);
-        await idbPutMetaLocal(remote);
-        if(typeof refresh === 'function') refresh();
-      }
+      const res = await mergeBookFromRemote(local, remote);
+      if(res.changed && typeof refresh === 'function') refresh();
     } else if(typeof renderLib === 'function'){
       renderLib();
     }

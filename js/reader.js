@@ -33,11 +33,11 @@ const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":"",
 if(S.voice === undefined) S.voice = 'edge:vi-VN-NamMinhNeural';
 if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
 if(typeof S.indent !== 'boolean') S.indent = true;
-function applySet(){
+function applySet(fromSync = false){
   const d=document.documentElement.style;
   d.setProperty('--fs',S.fs+'px'); d.setProperty('--lh',S.lh);
   d.setProperty('--indent',S.indent ? '1cm' : '0');
-  if(S.ff) d.setProperty('--ff',S.ff);
+  if(S.ff) d.setProperty('--ff',S.ff); else d.removeProperty('--ff');
   $('vfs').textContent=S.fs; $('vlh').textContent=S.lh.toFixed(1);
   if($('ffText')) $('ffText').textContent=(FONTS.find(f=>f.v===S.ff)||FONTS[0]).t;
   if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
@@ -47,8 +47,9 @@ function applySet(){
     $('indentBtn').textContent = S.indent ? '1cm' : 'Tắt';
   }
   localStorage.setItem('xt-set',JSON.stringify(S));
+  if(!fromSync && typeof cloudSaveSettings === 'function') cloudSaveSettings();
 }
-applySet();
+applySet(true);
 
 function trimParaLeadingSpaces(body){
   for(const el of body.querySelectorAll('p,div')){
@@ -155,10 +156,11 @@ async function openBook(id, speak){
         if(meta.chapter >= meta.total) meta.chapter = Math.max(0, meta.total - 1);
         await idbPutMetaLocal(meta).catch(()=>{});
       }
-      if(info.cover && (!meta.cover || coverRefs[id] !== info.cover)){
-        meta.cover = info.cover;
-        coverRefs[id] = info.cover;
-        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, info.cover);
+      if(info.cover && !meta.cover){
+        const storable = typeof toStorableCover === 'function' ? await toStorableCover(info.cover) : info.cover;
+        meta.cover = storable || info.cover;
+        coverRefs[id] = meta.cover;
+        if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, meta.cover);
       }
     }
     R = { meta, zip, chapters, idx: Math.min(meta.chapter || 0, chapters.length - 1) };
@@ -496,9 +498,10 @@ addEventListener('popstate', () => {
 });
 $('prev').onclick = () => { setReadScroll(0); showChapter(R.idx - 1); };
 $('next').onclick = () => { setReadScroll(0); showChapter(R.idx + 1); };
-function setMin(m){
+function setMin(m, fromSync = false){
   $('rtop')?.classList.toggle('min',m); closeDD(); $('menu').classList.add('hidden');
   localStorage.setItem('xt-min',m?'1':'');
+  if(!fromSync && typeof cloudSaveSettings === 'function') cloudSaveSettings();
 }
 if($('fold')) $('fold').onclick=()=>setMin(true);
 $('foldToggle').onclick=()=>{

@@ -99,7 +99,7 @@ async function recoverBookCover(id){
 
 async function backfillMissingCovers(){
   for(const b of books){
-    if(isValidCover(b.cover) || coverFixing.has(b.id)) continue;
+    if(isValidCover(b.cover) || (typeof b.cover === 'string' && b.cover.startsWith('http')) || coverFixing.has(b.id)) continue;
     coverFixing.add(b.id);
     let hasFile = false;
     try{
@@ -287,7 +287,7 @@ function renderLib(){
       coverRefs[b.id] = b.cover;
       if(b.cover instanceof Blob && b.cover.size > 0) coverUrls[b.id]=URL.createObjectURL(b.cover);
       else if(typeof b.cover==='string' && (b.cover.startsWith('data:') || b.cover.startsWith('http'))) coverUrls[b.id]=b.cover;
-      else if(typeof getCloudCoverUrl === 'function' && navigator.onLine) coverUrls[b.id]=getCloudCoverUrl(b.id);
+      else if(typeof getCloudCoverUrl === 'function' && navigator.onLine) coverUrls[b.id]=getCloudCoverUrl(b.id, b.coverUpdatedAt);
     }
     const name = b.name || 'Không tên';
     const ch = b.chapter || 0;
@@ -433,11 +433,11 @@ $('list').addEventListener('click', async e=>{
   }
   if(act==='del'){
     const b=books.find(x=>x.id===id);
-    if(confirm(`Gỡ "${b?.name||'sách này'}" khỏi Tủ sách offline?`)){
-      await idbDelLocal(id);
+    if(confirm(`Xóa "${b?.name||'sách này'}" trên tất cả thiết bị?`)){
+      await dbDel(id);
       if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
       delete coverUrls[id];
-      toast(`Đã gỡ "${b?.name||'sách'}" khỏi Tủ sách offline`, 2000);
+      toast(`Đã xóa "${b?.name||'sách'}"`, 2000);
       await refresh();
     }
   } else openBook(id, act==='tts');
@@ -466,11 +466,11 @@ bookMenuEl.addEventListener('click', async e => {
     renderLib();
     toast(b.archived ? 'Đã chuyển vào Lưu trữ' : 'Đã bỏ lưu trữ', 1400);
   } else if(act === 'del'){
-    if(confirm(`Gỡ "${b.name||'sách này'}" khỏi Tủ sách offline?`)){
-      await idbDelLocal(id);
+    if(confirm(`Xóa "${b.name||'sách này'}" trên tất cả thiết bị?`)){
+      await dbDel(id);
       if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
       delete coverUrls[id];
-      toast(`Đã gỡ "${b.name||'sách'}" khỏi Tủ sách offline`, 2000);
+      toast(`Đã xóa "${b.name||'sách'}"`, 2000);
       await refresh();
     }
   }
@@ -495,16 +495,16 @@ $('selAll').onclick = () => {
 $('selDel').onclick = async () => {
   const ids = [...selectedIds];
   if(!ids.length) return;
-  if(!confirm(`Gỡ ${ids.length} sách đã chọn khỏi Tủ sách offline?`)) return;
-  busy(true, `Đang gỡ ${ids.length} sách...`);
+  if(!confirm(`Xóa ${ids.length} sách đã chọn trên tất cả thiết bị?`)) return;
+  busy(true, `Đang xóa ${ids.length} sách...`);
   for(const id of ids){
-    await idbDelLocal(id);
+    await dbDel(id);
     if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
     delete coverUrls[id];
   }
   exitSelectMode();
   busy(false);
-  toast(`Đã gỡ ${ids.length} sách khỏi Tủ sách offline`, 2000);
+  toast(`Đã xóa ${ids.length} sách`, 2000);
   await refresh();
 };
 const searchField = $('q').closest('.field');
@@ -572,16 +572,18 @@ async function addBlob(blob, fname, prog={}){
   catch(e){ throw new Error(`"${fname}" không phải EPUB hợp lệ (${e.message})`); }
   const cleanFname = fname.replace(/\.epub$/i,'').replace(/\s*\(\d+\)$/, '').trim();
   const name = (info.title || cleanFname).normalize('NFC').trim();
-  const existing = (await dbAll()).find(b => b.name === name && b.size === blob.size);
-  const id = existing ? existing.id : await deterministicBookId(name, blob.size);
+  const normKey = typeof canonicalBookKey === 'function' ? canonicalBookKey(name) : name.toLowerCase();
+  const allLocal = await dbAll();
+  const existing = allLocal.find(b => (typeof canonicalBookKey === 'function' ? canonicalBookKey(b.name) : String(b.name||'').toLowerCase()) === normKey);
+  const cloudExisting = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)
+    ? cloudCatalog.find(x => !x.deleted && ((typeof canonicalBookKey === 'function' ? canonicalBookKey(x.name) : String(x.name||'').toLowerCase()) === normKey))
+    : null;
+  const id = existing?.id || cloudExisting?.id || await deterministicBookId(name, blob.size);
   const total = info.chapters.length;
   const isFullKw = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
   const now = Date.now();
-  const cdnCover = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id) : null;
+  const cdnCover = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id, now) : null;
   const storableCover = info.cover ? await toStorableCover(info.cover) : null;
-  const cloudExisting = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)
-    ? cloudCatalog.find(x => x.id === id && !x.deleted)
-    : null;
   const baseChapter = Math.max(prog.chapter ?? existing?.chapter ?? 0, cloudExisting?.chapter ?? 0);
   const useCloudScroll = cloudExisting && (cloudExisting.chapter || 0) >= baseChapter;
   const baseScroll = useCloudScroll ? (cloudExisting.scroll || 0) : (prog.scroll ?? existing?.scroll ?? 0);
@@ -594,8 +596,10 @@ async function addBlob(blob, fname, prog={}){
     chapter: Math.max(0, Math.min(baseChapter, total - 1)),
     scroll: baseScroll,
     completed: prog.completed ?? existing?.completed ?? cloudExisting?.completed ?? (isFullKw ? true : false),
+    pinned: prog.pinned ?? existing?.pinned ?? cloudExisting?.pinned ?? false,
+    archived: prog.archived ?? existing?.archived ?? cloudExisting?.archived ?? false,
     fileUpdatedAt: now,
-    coverUpdatedAt: storableCover ? now : 0,
+    coverUpdatedAt: storableCover ? now : (cloudExisting?.coverUpdatedAt || 0),
     progressUpdatedAt: Math.max(prog.progressUpdatedAt || 0, cloudExisting?.progressUpdatedAt || 0) || now,
     updatedAt: Math.max(now, cloudExisting?.updatedAt || 0),
     localDownloaded: true
