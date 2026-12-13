@@ -454,12 +454,24 @@ svg.i {
   color: var(--heading);
 }
 
+.nav-row {
+  width: 100%;
+  max-width: var(--shell);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-right: 16px;
+}
 .tabs {
   display: flex;
   align-items: center;
+  flex: 1;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
-  border-top: 1px solid var(--line);
   padding: 0 6px;
 }
 .tabs::-webkit-scrollbar {
@@ -524,8 +536,10 @@ svg.i {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 14px 16px 8px;
+  gap: 6px;
+  padding: 6px 0;
+  flex: none;
+  width: auto;
   background: transparent;
 }
 #tools .field {

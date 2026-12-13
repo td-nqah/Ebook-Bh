@@ -24,7 +24,7 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="css/style.css?v=73">
+<link rel="stylesheet" href="css/style.css?v=74">
 </head>
 <body>
 <div class="net-pill hidden" id="netPill">Chế độ đọc Offline</div>
@@ -36,17 +36,19 @@
       <h1>Ebook-Bh</h1>
       <button class="sq" id="hdrBtn" aria-label="Cài đặt"><span data-i="settings"></span></button>
     </div>
-    <div class="tabs" id="tabs">
-      <button class="tab on" data-tab="shelf"><span data-i="lib"></span>Tủ sách <span class="shelf-badge" id="shelfCount">0</span></button>
-      <button class="tab" data-tab="store"><span data-i="book"></span>Thư viện <span class="shelf-badge" id="storeCount">0</span></button>
-      <button class="tab" data-tab="notes"><span data-i="file"></span>Ghi chú</button>
+    <div class="nav-row">
+      <div class="tabs" id="tabs">
+        <button class="tab on" data-tab="shelf"><span data-i="lib"></span>Tủ sách <span class="shelf-badge" id="shelfCount">0</span></button>
+        <button class="tab" data-tab="store"><span data-i="book"></span>Thư viện <span class="shelf-badge" id="storeCount">0</span></button>
+        <button class="tab" data-tab="notes"><span data-i="file"></span>Ghi chú</button>
+      </div>
+      <div class="tools" id="tools">
+        <label class="field"><span data-i="search"></span><input id="q" placeholder="Tìm sách..." autocomplete="off"><button id="qPaste" aria-label="Dán"><span data-i="clip"></span></button></label>
+        <button class="sq" id="addFile" aria-label="Thêm EPUB"><span data-i="filePlus"></span></button>
+        <button class="sq" id="sortFilterBtn" aria-label="Bộ lọc sắp xếp" title="Bộ lọc & Sắp xếp"><span data-i="filter"></span></button>
+        <button class="sq" id="selModeBtn" aria-label="Chọn nhiều" title="Chọn nhiều"><span data-i="checkSq"></span></button>
+      </div>
     </div>
-  </div>
-  <div class="tools" id="tools">
-    <label class="field"><span data-i="search"></span><input id="q" placeholder="Tìm sách..." autocomplete="off"><button id="qPaste" aria-label="Dán"><span data-i="clip"></span></button></label>
-    <button class="sq" id="addFile" aria-label="Thêm EPUB"><span data-i="filePlus"></span></button>
-    <button class="sq" id="sortFilterBtn" aria-label="Bộ lọc sắp xếp" title="Bộ lọc & Sắp xếp"><span data-i="filter"></span></button>
-    <button class="sq" id="selModeBtn" aria-label="Chọn nhiều" title="Chọn nhiều"><span data-i="checkSq"></span></button>
   </div>
   <div class="pop hidden" id="sortFilterMenu">
     <div class="pop-title">Sắp xếp theo</div>
@@ -109,13 +111,13 @@
   </div>
 </div>
 
-<script src="js/utils.js?v=73"></script>
-<script src="js/epub.js?v=73"></script>
-<script src="js/library.js?v=73"></script>
-<script src="js/offline-tts.js?v=73"></script>
-<script src="js/reader.js?v=73"></script>
-<script src="js/backup.js?v=73"></script>
+<script src="js/utils.js?v=74"></script>
+<script src="js/epub.js?v=74"></script>
+<script src="js/library.js?v=74"></script>
+<script src="js/offline-tts.js?v=74"></script>
+<script src="js/reader.js?v=74"></script>
+<script src="js/backup.js?v=74"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase.js?v=73"></script>
+<script src="js/supabase.js?v=74"></script>
 </body>
 </html>
