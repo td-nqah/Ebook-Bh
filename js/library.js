@@ -375,10 +375,6 @@ function renderLib(){
         <div class="meta"><span class="badge ${isDone?'done':'doing'}">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
         <div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>
       </div>
-      <div class="swipe-actions">
-        <button class="swipe-btn pin" data-act="pin" aria-label="${isPinned?'Bỏ ghim':'Ghim'}">${ic(isPinned?'pinFill':'pin')}<span>${isPinned?'Bỏ ghim':'Ghim'}</span></button>
-        <button class="swipe-btn del" data-act="del" aria-label="Xóa">${ic('x')}<span>Xóa</span></button>
-      </div>
     </div>`;
   };
   let html = activeArr.map(renderShelfCard).join('');
@@ -425,52 +421,6 @@ function initCoverObserver(){
   document.querySelectorAll('img.lazy-cov').forEach(img => coverObserver.observe(img));
 }
 
-// Vuốt trái trên sách để hiển thị nút xóa (Swipe to delete)
-let swipeRow = null, swipeX = 0, swipeY = 0, activeSwiped = null;
-
-$('list').addEventListener('touchstart', e => {
-  if(selectMode) return;
-  const row = e.target.closest('.book');
-  if(!row || e.target.closest('button, .badge')) return;
-  if(activeSwiped && activeSwiped !== row){
-    activeSwiped.style.transform = '';
-    activeSwiped.classList.remove('swiped');
-    activeSwiped = null;
-  }
-  swipeRow = row;
-  swipeX = e.touches[0].clientX;
-  swipeY = e.touches[0].clientY;
-}, { passive: true });
-
-$('list').addEventListener('touchmove', e => {
-  if(!swipeRow) return;
-  const dx = e.touches[0].clientX - swipeX;
-  const dy = e.touches[0].clientY - swipeY;
-  if(Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10){
-    swipeRow = null;
-    return;
-  }
-  if(dx < 0 && dx > -160){
-    swipeRow.style.transform = `translateX(${dx}px)`;
-  }
-}, { passive: true });
-
-$('list').addEventListener('touchend', e => {
-  if(!swipeRow) return;
-  const row = swipeRow;
-  swipeRow = null;
-  const dx = e.changedTouches[0].clientX - swipeX;
-  if(dx < -55){
-    row.style.transform = 'translateX(-140px)';
-    row.classList.add('swiped');
-    activeSwiped = row;
-  } else {
-    row.style.transform = '';
-    row.classList.remove('swiped');
-    if(activeSwiped === row) activeSwiped = null;
-  }
-}, { passive: true });
-
 $('list').addEventListener('click', async e=>{
   const scanBtn = e.target.closest('[data-act="scan-storage"]');
   if(scanBtn){
@@ -492,12 +442,6 @@ $('list').addEventListener('click', async e=>{
   if(act==='menu'){
     e.stopPropagation();
     openBookMenu(id, actBtn);
-    return;
-  }
-  if(activeSwiped && activeSwiped === row && !act){
-    activeSwiped.style.transform = '';
-    activeSwiped.classList.remove('swiped');
-    activeSwiped = null;
     return;
   }
   if(selectMode){
