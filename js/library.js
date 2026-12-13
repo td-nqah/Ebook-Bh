@@ -295,33 +295,15 @@ function updateSelBar(visibleArr){
   $('selAll').textContent = allSel ? 'Bỏ chọn' : 'Chọn tất cả';
 }
 
-function updateShelfStatText(){
-  const statText = $('shelfStatText');
-  if(!statText) return;
-  const kw=$('q').value.trim().toLowerCase();
-  const totalBooks = books.length;
-  if(!totalBooks){
-    statText.innerHTML = `Chưa có sách nào trong tủ`;
-  }else if(kw){
-    const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
-    statText.innerHTML = `Tìm thấy <b>${arr.length}</b> / <b>${totalBooks}</b> cuốn sách`;
-  }else{
-    const doneCount = books.filter(b => /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(b.name||'')).length;
-    statText.innerHTML = `Tổng số <b>${totalBooks}</b> cuốn sách (${doneCount} hoàn thành)`;
-  }
-}
-
 function renderLib(){
   const list=$('list');
   const totalBooks = books.length;
   const catalog = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog) ? cloudCatalog : [];
   if($('shelfCount')) $('shelfCount').textContent = totalBooks;
   if($('storeCount')) $('storeCount').textContent = catalog.length;
-  const statEl = $('shelfStat');
 
   if(tab==='notes'){
     if(selectMode) exitSelectMode();
-    if(statEl) statEl.classList.add('hidden');
     list.innerHTML=`<div class="empty">${ic('file')}<div><b style="color:var(--text)">Ghi chú</b><br>Tính năng sẽ được bổ sung sau.</div></div>`;
     return;
   }
@@ -329,23 +311,9 @@ function renderLib(){
   if(tab==='store'){
     if(selectMode) exitSelectMode();
     updateSelBar([]);
-    if(statEl) statEl.classList.remove('hidden');
     const kw=$('q').value.trim().toLowerCase();
     const sorted = sortBooks(catalog);
     const arr = sorted.filter(b=>(b.name||'').toLowerCase().includes(kw));
-    const statText = $('shelfStatText');
-    if(statText){
-      const dlCount = catalog.filter(b => downloadedIds.has(b.id)).length;
-      if(!navigator.onLine && !catalog.length){
-        statText.innerHTML = 'Đang ngoại tuyến — không tải được Thư viện Cloud';
-      }else if(!catalog.length && (typeof cloudLoaded === 'undefined' || !cloudLoaded)){
-        statText.innerHTML = 'Đang tải Thư viện Cloud...';
-      }else if(kw){
-        statText.innerHTML = `Tìm thấy <b>${arr.length}</b> / <b>${catalog.length}</b> cuốn trong Thư viện`;
-      }else{
-        statText.innerHTML = `Thư viện Cloud: <b>${catalog.length}</b> cuốn (<b>${dlCount}</b> đã tải về máy)`;
-      }
-    }
     if(!arr.length){
       let msg = 'Thư viện Cloud trống.<br>Thêm file EPUB từ máy để đồng bộ lên Cloud.';
       if(!navigator.onLine && !catalog.length) msg = 'Đang ngoại tuyến.<br>Kết nối mạng để xem sách trên Thư viện Cloud.';
@@ -392,11 +360,8 @@ function renderLib(){
     return;
   }
 
-  if(statEl) statEl.classList.remove('hidden');
-
   const kw=$('q').value.trim().toLowerCase();
   const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
-  updateShelfStatText();
 
   if(!arr.length){
     if(selectMode && !books.length) exitSelectMode();
