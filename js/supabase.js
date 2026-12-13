@@ -4,9 +4,9 @@ const SUPABASE_KEY = 'sb_publishable_tIa-8qUDYfz-YcbT53Acgg_6mjEvvmQ';
 
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
-// URL CDN ảnh bìa trực tiếp từ Supabase Storage
-function getCloudCoverUrl(id){
-  return `${SUPABASE_URL}/storage/v1/object/public/epubs/covers/${id}.jpg`;
+// URL CDN ảnh bìa trực tiếp từ Supabase Storage (kèm ?t= để phá cache khi đổi bìa)
+function getCloudCoverUrl(id, v){
+  return `${SUPABASE_URL}/storage/v1/object/public/epubs/covers/${id}.jpg${v ? `?t=${v}` : ''}`;
 }
 
 async function cloudSaveCover(id, blob){
@@ -87,7 +87,7 @@ async function cloudSaveMeta(meta){
         if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, clean.cover);
       }catch(e){}
       const cdnUrl = await cloudSaveCover(clean.id, clean.cover);
-      clean.cover = cdnUrl || getCloudCoverUrl(clean.id);
+      clean.cover = getCloudCoverUrl(clean.id, clean.coverUpdatedAt);
     }else if(typeof clean.cover === 'string' && clean.cover.startsWith('data:')){
       // Nếu là dataURL, cố gắng đẩy lên CDN để siêu nhẹ
       const blob = await dataUrlToBlob(clean.cover);
@@ -96,7 +96,7 @@ async function cloudSaveMeta(meta){
           if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(clean.id, blob);
         }catch(e){}
         const cdnUrl = await cloudSaveCover(clean.id, blob);
-        if(cdnUrl) clean.cover = cdnUrl;
+        if(cdnUrl) clean.cover = getCloudCoverUrl(clean.id, clean.coverUpdatedAt);
       }
     }
     // Không ghi đè cover null lên Cloud nếu Cloud đang có ảnh bìa
@@ -248,12 +248,13 @@ async function syncWithCloud(){
         continue;
       }
       if(!hasLocalFile) continue;
-      // Hòa giải xung đột Whispersync: ưu tiên chương đọc xa hơn, timestamp/lượt mở mới hơn, và giữ ngày thêm gốc
+      // Hòa giải xung đột Whispersync: ưu tiên chương đọc xa hơn, timestamp/lượt mở/ảnh bìa mới hơn, và giữ ngày thêm gốc
       const cloudFurther = (cb.chapter || 0) > (lb?.chapter || 0);
       const cloudNewer = (cb.updatedAt || 0) > (lb?.updatedAt || 0);
       const cloudOpenedNewer = (cb.opened || 0) > (lb?.opened || 0);
+      const cloudCoverNewer = (cb.coverUpdatedAt || 0) > (lb?.coverUpdatedAt || 0);
       const cloudEarlierAdded = !!(cb.added && lb?.added && cb.added < lb.added);
-      if(!lb || cloudFurther || cloudNewer || cloudOpenedNewer || cloudEarlierAdded){
+      if(!lb || cloudFurther || cloudNewer || cloudOpenedNewer || cloudCoverNewer || cloudEarlierAdded){
         metaChanged = true;
         const merged = { ...(lb || {}), ...cb };
         if(lb && !cloudFurther && !cloudNewer){
@@ -265,17 +266,23 @@ async function syncWithCloud(){
         }
         merged.opened = Math.max(lb?.opened || 0, cb.opened || 0);
         if(lb?.added && cb.added) merged.added = Math.min(lb.added, cb.added);
-        if(typeof merged.cover === 'string' && merged.cover.startsWith('data:')){
+        if(cloudCoverNewer){
+          merged.coverUpdatedAt = cb.coverUpdatedAt;
+          merged.cover = getCloudCoverUrl(id, cb.coverUpdatedAt);
+          try{ await idb('covers', 'readwrite', s => s.delete(id)); }catch(e){}
+          if(typeof coverRefs !== 'undefined') delete coverRefs[id];
+          if(typeof coverUrls !== 'undefined') delete coverUrls[id];
+        } else if(typeof merged.cover === 'string' && merged.cover.startsWith('data:')){
           const blob = await dataUrlToBlob(merged.cover);
           if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, blob);
           merged.cover = blob || merged.cover;
         }else if(typeof merged.cover === 'string' && merged.cover.startsWith('http')){
-          // Giữ nguyên CDN URL
+          merged.cover = getCloudCoverUrl(id, merged.coverUpdatedAt);
         }else if(!(merged.cover instanceof Blob)){
           merged.cover = null;
         }
         if(!merged.cover && (lb?.cover || coverRefs[id])) merged.cover = lb?.cover || coverRefs[id];
-        if(!merged.cover) merged.cover = getCloudCoverUrl(id);
+        if(!merged.cover) merged.cover = getCloudCoverUrl(id, merged.coverUpdatedAt);
         await idbPutMetaLocal(merged);
         localMap[id] = merged;
       }
@@ -295,7 +302,7 @@ async function syncWithCloud(){
         if(!reAdded) continue;
       }
       const curLocal = localMap[lb.id];
-      const needMetaUpload = !cb || ((curLocal.updatedAt || 0) > (cb.updatedAt || 0)) || ((curLocal.chapter || 0) > (cb.chapter || 0)) || ((curLocal.opened || 0) > (cb.opened || 0)) || (curLocal.added && cb.added && curLocal.added < cb.added);
+      const needMetaUpload = !cb || ((curLocal.updatedAt || 0) > (cb.updatedAt || 0)) || ((curLocal.chapter || 0) > (cb.chapter || 0)) || ((curLocal.opened || 0) > (cb.opened || 0)) || ((curLocal.coverUpdatedAt || 0) > (cb.coverUpdatedAt || 0)) || (curLocal.added && cb.added && curLocal.added < cb.added);
       if(needMetaUpload){
         await cloudSaveMeta(curLocal);
         const idx = cloudCatalog.findIndex(x => x.id === curLocal.id);

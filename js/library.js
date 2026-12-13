@@ -164,8 +164,9 @@ async function refresh(){
   const valid = [];
   for(const b of all){
     if(!downloadedIds.has(b.id)) continue;
-    // Luôn ưu tiên nạp ảnh bìa gốc từ store 'covers' (chỉ chấp nhận dataURL hoặc Blob > 0 byte)
-    if(!isValidCover(b.cover)){
+    // Ưu tiên giữ URL ảnh bìa Cloud mới cập nhật; chỉ nạp từ store 'covers' khi chưa có cover hợp lệ
+    const hasHttpCover = typeof b.cover === 'string' && b.cover.startsWith('http');
+    if(!isValidCover(b.cover) && !hasHttpCover){
       if(isValidCover(coverRefs[b.id])){
         b.cover = coverRefs[b.id];
       } else if(typeof dbGetCover === 'function'){
