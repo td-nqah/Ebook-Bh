@@ -176,15 +176,24 @@ function sortBooks(list){
 }
 
 async function refresh(){
-  if(!localStorage.getItem('ebh_cleanup_bulk_v1')){
+  if(!localStorage.getItem('ebh_cleanup_bulk_v2')){
     try{
       const preAll = await dbAll();
+      const validIds = new Set();
       for(const b of preAll){
         if(b && b.added >= 1797163880000 && b.added <= 1797163950000 && !b.opened && !b.localDownloaded){
           await idbDelLocal(b.id);
+        } else if(b?.id){
+          validIds.add(b.id);
         }
       }
-      localStorage.setItem('ebh_cleanup_bulk_v1', '1');
+      if(typeof dbGetFileKeys === 'function'){
+        const fKeys = await dbGetFileKeys();
+        for(const fk of fKeys){
+          if(!validIds.has(fk)) await idbDelLocal(fk);
+        }
+      }
+      localStorage.setItem('ebh_cleanup_bulk_v2', '1');
     }catch(e){}
   }
   const fileKeys = typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : [];

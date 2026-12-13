@@ -1,7 +1,7 @@
 /* Service worker: cache app shell để chạy offline. Đổi VERSION khi cần ép cập nhật. */
-const VERSION = 'ebh-v67';
-const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css',
-  'js/utils.js', 'js/epub.js', 'js/epub.worker.js', 'js/library.js', 'js/offline-tts.js', 'js/reader.js', 'js/backup.js', 'js/supabase.js',
+const VERSION = 'ebh-v68';
+const SHELL = ['./', 'index.html', 'manifest.json', 'css/style.css?v=68',
+  'js/utils.js?v=68', 'js/epub.js?v=68', 'js/epub.worker.js', 'js/library.js?v=68', 'js/offline-tts.js?v=68', 'js/reader.js?v=68', 'js/backup.js?v=68', 'js/supabase.js?v=68',
   'icons/logo.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
