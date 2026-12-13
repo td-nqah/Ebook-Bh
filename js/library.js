@@ -342,6 +342,7 @@ function renderLib(){
       coverRefs[b.id] = b.cover;
       if(b.cover instanceof Blob && b.cover.size > 0) coverUrls[b.id]=URL.createObjectURL(b.cover);
       else if(typeof b.cover==='string' && (b.cover.startsWith('data:') || b.cover.startsWith('http'))) coverUrls[b.id]=b.cover;
+      else if(typeof getCloudCoverUrl === 'function' && navigator.onLine) coverUrls[b.id]=getCloudCoverUrl(b.id);
     }
     const name = b.name || 'Không tên';
     const ch = b.chapter || 0;
