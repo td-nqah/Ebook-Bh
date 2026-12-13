@@ -199,6 +199,15 @@ async function refresh(){
         }
       }
     }
+    if(b.cover instanceof Blob){
+      const d = await toStorableCover(b.cover);
+      if(typeof d === 'string' && d.startsWith('data:image/')){
+        b.cover = d;
+        coverRefs[b.id] = d;
+        if(typeof idbPutCoverLocal === 'function') idbPutCoverLocal(b.id, d).catch(()=>{});
+        idbPutMetaLocal(b).catch(()=>{});
+      }
+    }
     if(!b.cover && typeof getCloudCoverUrl === 'function'){
       b.cover = getCloudCoverUrl(b.id);
     }
