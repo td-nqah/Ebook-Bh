@@ -1,6 +1,6 @@
 {
-  "name": "Ebook-Bh",
-  "short_name": "Ebook-Bh",
+  "name": "Ebook-ByHeu",
+  "short_name": "Ebook-ByHeu",
   "description": "Đọc truyện EPUB offline & đồng bộ Cloud",
   "start_url": "./index.html",
   "scope": "./",
