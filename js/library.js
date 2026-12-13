@@ -425,9 +425,11 @@ $('list').addEventListener('click', async e=>{
   const scanBtn = e.target.closest('[data-act="scan-storage"]');
   if(scanBtn){
     if(typeof getCloudStorageUsage === 'function'){
+      scanBtn.disabled = true;
+      scanBtn.textContent = 'Đang quét...';
+      const st = await getCloudStorageUsage();
       renderLib();
-      await getCloudStorageUsage();
-      renderLib();
+      toast(st ? `Đã quét xong: ${fmtSize(st.usedBytes)} (${st.fileCount} file)` : 'Không thể quét dung lượng Cloud', 2200);
     }
     return;
   }
