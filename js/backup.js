@@ -131,6 +131,6 @@ menuEl.addEventListener('click', e => {
   else if (a === 'all') exportAll();
   else if (a === 'restore') $('restoreFile').click();
   else if (a === 'install') installApp();
-  else if (a === 'tabs') $('tabs').classList.toggle('hidden');
+  else if (a === 'tabs') document.querySelector('.nav-row')?.classList.toggle('hidden');
 });
 $('restoreFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFile(f); };
