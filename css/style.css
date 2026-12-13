@@ -664,6 +664,37 @@ svg.i {
   width: 15px;
   height: 15px;
 }
+.dl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--r-s);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+  transition: transform var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
+}
+.dl-btn:active {
+  transform: scale(0.96);
+}
+.dl-btn.done {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border-color: var(--ok-line);
+}
+.dl-btn.loading {
+  opacity: 0.65;
+  cursor: wait;
+}
+.dl-btn svg {
+  width: 13px;
+  height: 13px;
+}
 
 /* Swipe actions aligned to -140px matching library.js */
 .swipe-actions {

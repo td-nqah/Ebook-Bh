@@ -180,8 +180,26 @@ async function cloudSaveProgress(id, chapter, scroll, progressUpdatedAt){
 
 let syncing = false;
 let lastSyncAt = 0;
+let cloudCatalog = [];
+let cloudLoaded = false;
+try {
+  const cachedCat = JSON.parse(localStorage.getItem('ebh_cloud_catalog') || '[]');
+  if (Array.isArray(cachedCat)) cloudCatalog = cachedCat;
+} catch (e) {}
 
-/* Đồng bộ 2 chiều với kho sách chung trên Supabase (hiển thị ngay, tải file nền) */
+function saveCloudCatalogCache() {
+  try {
+    const slim = cloudCatalog.map(b => ({
+      id: b.id, name: b.name, size: b.size, total: b.total,
+      added: b.added, updatedAt: b.updatedAt, opened: b.opened,
+      chapter: b.chapter, scroll: b.scroll, completed: b.completed,
+      cover: getCloudCoverUrl(b.id)
+    }));
+    localStorage.setItem('ebh_cloud_catalog', JSON.stringify(slim));
+  } catch (e) {}
+}
+
+/* Đồng bộ 2 chiều với kho sách chung trên Supabase (chỉ đồng bộ tiến độ sách đã tải offline, không tự tải file nền) */
 async function syncWithCloud(){
   if(!sb || syncing) return;
   syncing = true;
@@ -190,9 +208,22 @@ async function syncWithCloud(){
     if(error) throw error;
 
     const cloudBooks = {};
+    const nextCatalog = [];
     for(const r of (rows || [])){
-      if(r?.data) cloudBooks[r.id] = { ...r.data, updatedAt: r.data.updatedAt || r.updated_at || 0 };
+      if(r?.data){
+        const item = { ...r.data, updatedAt: r.data.updatedAt || r.updated_at || 0 };
+        cloudBooks[r.id] = item;
+        if(!item.deleted){
+          nextCatalog.push({
+            ...item,
+            cover: (typeof item.cover === 'string' && item.cover.startsWith('http')) ? item.cover : getCloudCoverUrl(r.id)
+          });
+        }
+      }
     }
+    cloudCatalog = nextCatalog;
+    cloudLoaded = true;
+    saveCloudCatalogCache();
 
     const localBooks = await dbAll();
     const localMap = {};
@@ -200,10 +231,9 @@ async function syncWithCloud(){
 
     // Lấy toàn bộ danh sách key file có sẵn bằng 1 câu truy vấn getAllKeys() duy nhất
     const localFileKeySet = new Set(typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : []);
-    const missingFileIds = [];
     let metaChanged = false;
 
-    // 1. Tải metadata từ Cloud về nếu local chưa có hoặc Cloud mới hơn (kể cả lệnh xóa)
+    // 1. Đồng bộ metadata/tiến độ từ Cloud về CHỈ cho những sách đã tải file offline trên máy
     for(const id of Object.keys(cloudBooks)){
       const cb = cloudBooks[id];
       const lb = localMap[id];
@@ -217,6 +247,7 @@ async function syncWithCloud(){
         }
         continue;
       }
+      if(!hasLocalFile) continue;
       // Hòa giải xung đột Whispersync: ưu tiên chương đọc xa hơn hoặc timestamp mới hơn
       const cloudFurther = (cb.chapter || 0) > (lb?.chapter || 0);
       const cloudNewer = (cb.updatedAt || 0) > (lb?.updatedAt || 0);
@@ -235,13 +266,14 @@ async function syncWithCloud(){
         if(!cb.cover) cb.cover = getCloudCoverUrl(id);
         await idbPutMetaLocal(cb);
       }
-      if(!hasLocalFile) missingFileIds.push(id);
     }
 
-    // Chỉ làm mới tủ sách khi thực sự có thay đổi metadata
+    // Làm mới giao diện
     if(metaChanged && typeof refresh === 'function') await refresh();
+    else if(typeof renderLib === 'function') renderLib();
 
-    // 2. Đẩy sách local lên Cloud nếu Cloud chưa có hoặc file sách có bản cập nhật mới
+    // 2. Đẩy sách local đã tải lên Cloud nếu Cloud chưa có hoặc file sách có bản cập nhật mới
+    let catalogDirty = false;
     for(const lb of localBooks){
       if(!localMap[lb.id]) continue;
       const cb = cloudBooks[lb.id];
@@ -249,8 +281,6 @@ async function syncWithCloud(){
         const reAdded = localFileKeySet.has(lb.id) && (lb.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
-      // CHỈ tải file EPUB khi Cloud chưa có file HOẶC phiên bản file (fileUpdatedAt) mới hơn
-      // Tuyệt đối không upload file EPUB chỉ vì tiến độ đọc (chapter, scroll) thay đổi!
       const needFileUpload = !cb || ((lb.fileUpdatedAt || 0) > (cb.fileUpdatedAt || 0));
       const needMetaUpload = !cb || ((lb.updatedAt || 0) > (cb.updatedAt || 0)) || ((lb.chapter || 0) > (cb.chapter || 0));
 
@@ -260,17 +290,16 @@ async function syncWithCloud(){
       }
       if(needMetaUpload){
         await cloudSaveMeta(lb);
+        const idx = cloudCatalog.findIndex(x => x.id === lb.id);
+        const catItem = { ...lb, cover: getCloudCoverUrl(lb.id) };
+        if(idx >= 0) cloudCatalog[idx] = catItem;
+        else cloudCatalog.push(catItem);
+        catalogDirty = true;
       }
     }
-
-    // 3. Tải ngầm file .epub còn thiếu theo yêu cầu (không chặn giao diện)
-    for(const id of missingFileIds.slice(0, 3)){ // giới hạn tối đa 3 file tải ngầm mỗi chu kỳ để tránh nghẽn mạng
-      if(localFileKeySet.has(id)) continue;
-      const res = await cloudGetFile(id);
-      if(res?.data) {
-        await idbPutFileLocal(id, res.data);
-        localFileKeySet.add(id);
-      }
+    if(catalogDirty){
+      saveCloudCatalogCache();
+      if(typeof renderLib === 'function') renderLib();
     }
 
     lastSyncAt = Date.now();
@@ -302,6 +331,8 @@ async function handleRealtimeChange(payload){
     if(eventType === 'DELETE'){
       const id = oldRow?.id;
       if(id){
+        cloudCatalog = cloudCatalog.filter(x => x.id !== id);
+        saveCloudCatalogCache();
         await idbDelLocal(id);
         if(typeof refresh === 'function') refresh();
       }
@@ -310,13 +341,19 @@ async function handleRealtimeChange(payload){
     const remote = newRow?.data;
     if(!remote || !remote.id) return;
     if(remote.deleted){
+      cloudCatalog = cloudCatalog.filter(x => x.id !== remote.id);
+      saveCloudCatalogCache();
       await idbDelLocal(remote.id);
       if(typeof refresh === 'function') refresh();
       return;
     }
 
-    const localBooks = await dbAll();
-    const local = localBooks.find(b => b.id === remote.id);
+    // Cập nhật danh mục Thư viện Cloud
+    const catIdx = cloudCatalog.findIndex(x => x.id === remote.id);
+    const catItem = { ...remote, cover: getCloudCoverUrl(remote.id) };
+    if(catIdx >= 0) cloudCatalog[catIdx] = catItem;
+    else cloudCatalog.push(catItem);
+    saveCloudCatalogCache();
 
     // Xử lý Whispersync khi đang mở đọc truyện này
     if(typeof R !== 'undefined' && R && R.meta && R.meta.id === remote.id){
@@ -334,21 +371,24 @@ async function handleRealtimeChange(payload){
       }
     }
 
-    // Nếu remote mới hơn hoặc có tiến độ chương cao hơn
-    if(!local || (remote.updatedAt || 0) > (local.updatedAt || 0) || (remote.chapter || 0) > (local.chapter || 0)){
-      if(typeof remote.cover === 'string' && remote.cover.startsWith('data:')){
-        const blob = await dataUrlToBlob(remote.cover);
-        if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(remote.id, blob);
-        remote.cover = blob || remote.cover;
+    // Chỉ cập nhật metadata local nếu sách đã được tải offline trên máy
+    const hasLocalFile = !!(await dbGetFile(remote.id));
+    if(hasLocalFile){
+      const localBooks = await dbAll();
+      const local = localBooks.find(b => b.id === remote.id);
+      if(!local || (remote.updatedAt || 0) > (local.updatedAt || 0) || (remote.chapter || 0) > (local.chapter || 0)){
+        if(typeof remote.cover === 'string' && remote.cover.startsWith('data:')){
+          const blob = await dataUrlToBlob(remote.cover);
+          if(blob && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(remote.id, blob);
+          remote.cover = blob || remote.cover;
+        }
+        if(!remote.cover && (local?.cover || coverRefs[remote.id])) remote.cover = local?.cover || coverRefs[remote.id];
+        if(!remote.cover) remote.cover = getCloudCoverUrl(remote.id);
+        await idbPutMetaLocal(remote);
+        if(typeof refresh === 'function') refresh();
       }
-      if(!remote.cover && (local?.cover || coverRefs[remote.id])) remote.cover = local?.cover || coverRefs[remote.id];
-      if(!remote.cover) remote.cover = getCloudCoverUrl(remote.id);
-      await idbPutMetaLocal(remote);
-      if(typeof refresh === 'function') refresh();
-      if(!(await dbGetFile(remote.id))){
-        const res = await cloudGetFile(remote.id);
-        if(res?.data) await idbPutFileLocal(remote.id, res.data);
-      }
+    } else if(typeof renderLib === 'function'){
+      renderLib();
     }
   }catch(e){
     console.warn('Realtime change error:', e);

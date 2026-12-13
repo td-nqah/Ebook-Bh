@@ -5,6 +5,8 @@ const coverUrls = {};
 const coverRefs = {};
 const coverFixing = new Set();
 const coverRecovered = new Set();
+let downloadedIds = new Set();
+const downloadingIds = new Set();
 
 function isValidCover(c){
   if(typeof c === 'string') return c.startsWith('data:image/');
@@ -33,11 +35,6 @@ async function recoverBookCover(id){
   try{
     const rawLocal = await dbGetFile(id);
     let blob = typeof toZipBuffer === 'function' ? await toZipBuffer(rawLocal) : rawLocal;
-    if(!blob && typeof cloudGetFile === 'function'){
-      const fileRes = await cloudGetFile(id);
-      blob = typeof toZipBuffer === 'function' ? await toZipBuffer(fileRes?.data) : fileRes?.data;
-      if(blob && typeof idbPutFileLocal === 'function') await idbPutFileLocal(id, blob);
-    }
     if(!blob) return;
     const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
     let dirty = false;
@@ -101,11 +98,6 @@ async function backfillMissingCovers(){
       }
       const rawLocal = await dbGetFile(b.id);
       let blob = typeof toZipBuffer === 'function' ? await toZipBuffer(rawLocal) : rawLocal;
-      if(!blob && typeof cloudGetFile === 'function') {
-        const fileRes = await cloudGetFile(b.id);
-        blob = typeof toZipBuffer === 'function' ? await toZipBuffer(fileRes?.data) : fileRes?.data;
-        if(blob && typeof idbPutFileLocal === 'function') await idbPutFileLocal(b.id, blob);
-      }
       if(!blob) continue;
       hasFile = true;
       const info = typeof parseEpubFast === 'function' ? await parseEpubFast(blob) : await parseEpub(await JSZip.loadAsync(blob));
@@ -146,9 +138,12 @@ function sortBooks(list){
 }
 
 async function refresh(){
+  const fileKeys = typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : [];
+  downloadedIds = new Set(fileKeys);
   const all = await dbAll();
   const valid = [];
   for(const b of all){
+    if(!downloadedIds.has(b.id)) continue;
     // Luôn ưu tiên nạp ảnh bìa gốc từ store 'covers' (chỉ chấp nhận dataURL hoặc Blob > 0 byte)
     if(!isValidCover(b.cover)){
       if(isValidCover(coverRefs[b.id])){
@@ -175,6 +170,50 @@ async function refresh(){
   if(pendingToast){
     sessionStorage.removeItem('ebh_pending_toast');
     toast(pendingToast, 2200);
+  }
+}
+
+async function downloadFromCloud(id){
+  if(!id || downloadingIds.has(id)) return;
+  const catalog = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog) ? cloudCatalog : [];
+  const cb = catalog.find(x => x.id === id);
+  if(!cb) return;
+  downloadingIds.add(id);
+  renderLib();
+  try{
+    if(typeof cloudGetFile !== 'function') throw new Error('Không có kết nối Cloud');
+    const fileRes = await cloudGetFile(id);
+    const buf = typeof toZipBuffer === 'function' ? await toZipBuffer(fileRes?.data) : fileRes?.data;
+    if(!buf) throw new Error('Không tải được file EPUB từ Cloud');
+    await idbPutFileLocal(id, buf);
+    let info = null;
+    try{
+      info = typeof parseEpubFast === 'function' ? await parseEpubFast(buf) : await parseEpub(await JSZip.loadAsync(buf));
+    }catch(e){}
+    let storableCover = null;
+    if(info?.cover){
+      storableCover = await toStorableCover(info.cover);
+      if(storableCover && typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, storableCover);
+    }
+    if(info?.chapters?.length && typeof idbPutTocLocal === 'function'){
+      await idbPutTocLocal(id, info.chapters);
+    }
+    const now = Date.now();
+    const meta = {
+      ...cb,
+      cover: storableCover || (typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id) : cb.cover),
+      total: info?.chapters?.length || cb.total || 0,
+      size: buf.byteLength || cb.size || 0,
+      added: cb.added || now,
+      updatedAt: cb.updatedAt || now
+    };
+    await idbPutMetaLocal(meta);
+    toast(`Đã tải "${meta.name || 'sách'}" về Tủ sách offline!`, 2200);
+  }catch(e){
+    toast(e.message || 'Tải sách thất bại', 3000);
+  }finally{
+    downloadingIds.delete(id);
+    await refresh();
   }
 }
 
@@ -216,16 +255,84 @@ function updateShelfStatText(){
 function renderLib(){
   const list=$('list');
   const totalBooks = books.length;
+  const catalog = typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog) ? cloudCatalog : [];
   if($('shelfCount')) $('shelfCount').textContent = totalBooks;
+  if($('storeCount')) $('storeCount').textContent = catalog.length;
   const statEl = $('shelfStat');
 
-  if(tab!=='shelf'){
+  if(tab==='notes'){
     if(selectMode) exitSelectMode();
     if(statEl) statEl.classList.add('hidden');
-    const n={store:['lib','Thư viện'],notes:['file','Ghi chú']}[tab] || ['lib',''];
-    list.innerHTML=`<div class="empty">${ic(n[0])}<div><b style="color:var(--text)">${n[1]}</b><br>Tính năng sẽ được bổ sung sau.</div></div>`;
+    list.innerHTML=`<div class="empty">${ic('file')}<div><b style="color:var(--text)">Ghi chú</b><br>Tính năng sẽ được bổ sung sau.</div></div>`;
     return;
   }
+
+  if(tab==='store'){
+    if(selectMode) exitSelectMode();
+    updateSelBar([]);
+    if(statEl) statEl.classList.remove('hidden');
+    const kw=$('q').value.trim().toLowerCase();
+    const sorted = sortBooks(catalog);
+    const arr = sorted.filter(b=>(b.name||'').toLowerCase().includes(kw));
+    const statText = $('shelfStatText');
+    if(statText){
+      const dlCount = catalog.filter(b => downloadedIds.has(b.id)).length;
+      if(!navigator.onLine && !catalog.length){
+        statText.innerHTML = 'Đang ngoại tuyến — không tải được Thư viện Cloud';
+      }else if(!catalog.length && (typeof cloudLoaded === 'undefined' || !cloudLoaded)){
+        statText.innerHTML = 'Đang tải Thư viện Cloud...';
+      }else if(kw){
+        statText.innerHTML = `Tìm thấy <b>${arr.length}</b> / <b>${catalog.length}</b> cuốn trong Thư viện`;
+      }else{
+        statText.innerHTML = `Thư viện Cloud: <b>${catalog.length}</b> cuốn (<b>${dlCount}</b> đã tải về máy)`;
+      }
+    }
+    if(!arr.length){
+      let msg = 'Thư viện Cloud trống.<br>Thêm file EPUB từ máy để đồng bộ lên Cloud.';
+      if(!navigator.onLine && !catalog.length) msg = 'Đang ngoại tuyến.<br>Kết nối mạng để xem sách trên Thư viện Cloud.';
+      else if(!catalog.length && (typeof cloudLoaded === 'undefined' || !cloudLoaded)) msg = 'Đang tải danh sách sách từ Cloud...';
+      else if(kw) msg = 'Không tìm thấy sách nào trong Thư viện.';
+      list.innerHTML=`<div class="empty">${ic('lib')}<div>${msg}</div></div>`;
+      return;
+    }
+    list.innerHTML = arr.map(b=>{
+      const name = b.name || 'Không tên';
+      const covSrc = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(b.id) : (b.cover || '');
+      const cv = covSrc ?
+        `<img class="lazy-cov" data-bid="${b.id}" data-src="${covSrc}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
+        : esc([...name][0]?.toUpperCase()||'?');
+      const isDone = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
+      const isDl = downloadedIds.has(b.id);
+      const isLoading = downloadingIds.has(b.id);
+      const btnHtml = isLoading
+        ? `<button class="dl-btn loading" disabled>Đang tải...</button>`
+        : isDl
+          ? `<button class="dl-btn done" data-act="open">${ic('check', 13)}<span>Đã tải</span></button>`
+          : `<button class="dl-btn" data-act="dl">${ic('download', 13)}<span>Tải về</span></button>`;
+      const ch = b.chapter || 0;
+      const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
+      const progHtml = ch > 0
+        ? `<div class="prog"><div class="bar"><i style="width:${pct}%"></i></div><span>Ch.${ch+1} / ${b.total||0}</span></div>`
+        : `<div class="prog"><span>${b.total||0} chương</span></div>`;
+      return `<div class="book" data-id="${b.id}" data-store="1">
+        <div class="cover">${cv}</div>
+        <div class="binfo">
+          <div class="bname-row">
+            <div class="bname">${esc(name)}</div>
+            ${btnHtml}
+          </div>
+          <div class="meta"><span class="badge ${isDone?'done':'doing'}">${isDone?'Đã hoàn thành':'Chưa hoàn thành'}</span><span>${ago(b.added||Date.now())} · ${fmtSize(b.size||0)}</span></div>
+          ${progHtml}
+        </div>
+        <div class="swipe-actions">
+          <button class="swipe-btn del" data-act="cloud-del" aria-label="Xóa Cloud">${ic('x')}<span>Xóa Cloud</span></button>
+        </div>
+      </div>`;
+    }).join('');
+    initCoverObserver();
+    return;
+  }
+
   if(statEl) statEl.classList.remove('hidden');
 
   const kw=$('q').value.trim().toLowerCase();
@@ -291,7 +398,7 @@ function initCoverObserver(){
       const bname = bookEl?.querySelector('.bname')?.textContent?.trim() || '?';
       const coverEl = img.closest('.cover');
       if(coverEl) coverEl.textContent = [...bname][0]?.toUpperCase() || '?';
-      if(bid) recoverBookCover(bid);
+      if(bid && downloadedIds.has(bid)) recoverBookCover(bid);
     };
   };
 
@@ -396,14 +503,47 @@ $('list').addEventListener('click', async e=>{
     }
     return;
   }
-  if(act==='del'){
-    const b=books.find(x=>x.id===id);
-    if(confirm(`Xóa "${b?.name||'sách này'}"?`)){
+  if(act==='dl'){
+    e.stopPropagation();
+    downloadFromCloud(id);
+    return;
+  }
+  if(act==='open'){
+    e.stopPropagation();
+    openBook(id, false);
+    return;
+  }
+  if(act==='cloud-del'){
+    e.stopPropagation();
+    const b = (typeof cloudCatalog !== 'undefined' ? cloudCatalog.find(x=>x.id===id) : null) || books.find(x=>x.id===id);
+    if(confirm(`Xóa vĩnh viễn "${b?.name||'sách này'}" khỏi Thư viện Cloud?`)){
+      busy(true, 'Đang xóa khỏi Cloud...');
       await dbDel(id);
+      if(typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)){
+        cloudCatalog = cloudCatalog.filter(x => x.id !== id);
+        if(typeof saveCloudCatalogCache === 'function') saveCloudCatalogCache();
+      }
       if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
       delete coverUrls[id];
-      sessionStorage.setItem('ebh_pending_toast', `Đã xóa "${b?.name||'sách'}"`);
-      location.reload();
+      busy(false);
+      toast(`Đã xóa "${b?.name||'sách'}" khỏi Cloud`, 2000);
+      await refresh();
+    }
+    return;
+  }
+  if(row.dataset.store === '1'){
+    if(downloadedIds.has(id)) openBook(id, false);
+    else downloadFromCloud(id);
+    return;
+  }
+  if(act==='del'){
+    const b=books.find(x=>x.id===id);
+    if(confirm(`Gỡ "${b?.name||'sách này'}" khỏi Tủ sách offline?\n(Sách vẫn còn trên Thư viện để tải lại sau.)`)){
+      await idbDelLocal(id);
+      if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
+      delete coverUrls[id];
+      toast(`Đã gỡ "${b?.name||'sách'}" khỏi Tủ sách offline`, 2000);
+      await refresh();
     }
   } else openBook(id, act==='tts');
 });
@@ -426,16 +566,17 @@ $('selAll').onclick = () => {
 $('selDel').onclick = async () => {
   const ids = [...selectedIds];
   if(!ids.length) return;
-  if(!confirm(`Xóa ${ids.length} sách đã chọn?`)) return;
-  busy(true, `Đang xóa ${ids.length} sách...`);
+  if(!confirm(`Gỡ ${ids.length} sách đã chọn khỏi Tủ sách offline?\n(Sách vẫn còn trên Thư viện để tải lại sau.)`)) return;
+  busy(true, `Đang gỡ ${ids.length} sách...`);
   for(const id of ids){
-    await dbDel(id);
+    await idbDelLocal(id);
     if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
     delete coverUrls[id];
   }
+  exitSelectMode();
   busy(false);
-  sessionStorage.setItem('ebh_pending_toast', `Đã xóa ${ids.length} sách`);
-  location.reload();
+  toast(`Đã gỡ ${ids.length} sách khỏi Tủ sách offline`, 2000);
+  await refresh();
 };
 const searchField = $('q').closest('.field');
 function openSearch(){
@@ -476,6 +617,7 @@ $('qPaste').onclick = async e => {
 };
 document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
   tab=t.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t)); renderLib();
+  if(tab==='store' && typeof syncWithCloud === 'function') syncWithCloud();
 });
 
 // Tạo UUID cố định theo tên + dung lượng để tránh trùng lặp giữa các thiết bị
@@ -536,6 +678,13 @@ async function addBlob(blob, fname, prog={}){
       if(info.cover && typeof cloudSaveCover === 'function') await cloudSaveCover(id, info.cover);
       if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
       if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);
+      if(typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)){
+        const idx = cloudCatalog.findIndex(x => x.id === id);
+        const catItem = { ...meta, cover: cdnCover || meta.cover };
+        if(idx >= 0) cloudCatalog[idx] = catItem;
+        else cloudCatalog.push(catItem);
+        if(typeof saveCloudCatalogCache === 'function') saveCloudCatalogCache();
+      }
     }catch(err){}
   })();
 
