@@ -99,6 +99,7 @@ async function recoverBookCover(id){
 
 async function backfillMissingCovers(){
   for(const b of books){
+    if(!downloadedIds.has(b.id)) continue;
     if(isValidCover(b.cover) || (typeof b.cover === 'string' && b.cover.startsWith('http')) || coverFixing.has(b.id)) continue;
     coverFixing.add(b.id);
     let hasFile = false;
@@ -163,7 +164,7 @@ async function refresh(){
   const all = await dbAll();
   const valid = [];
   for(const b of all){
-    if(!downloadedIds.has(b.id)) continue;
+    if(!b || !b.id || b.deleted || b.isSettings || (typeof SETTINGS_ID !== 'undefined' && b.id === SETTINGS_ID)) continue;
     // Ưu tiên giữ URL ảnh bìa Cloud mới cập nhật; chỉ nạp từ store 'covers' khi chưa có cover hợp lệ
     const hasHttpCover = typeof b.cover === 'string' && b.cover.startsWith('http');
     if(!isValidCover(b.cover) && !hasHttpCover){
@@ -238,7 +239,8 @@ function renderLib(){
     const pct = Math.min(100, (used / limit) * 100);
     const barCls = pct >= 90 ? ' danger' : pct >= 75 ? ' warn' : '';
     const fmtGB = b => (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
-    const localBytes = books.reduce((s, b) => s + (b.size || 0), 0);
+    const offlineBooks = books.filter(b => downloadedIds.has(b.id));
+    const localBytes = offlineBooks.reduce((s, b) => s + (b.size || 0), 0);
     list.innerHTML = `
       <div class="set-card">
         <div class="set-head">
@@ -254,13 +256,13 @@ function renderLib(){
         </div>
         <div class="set-bar${barCls}"><i style="width:${pct.toFixed(2)}%"></i></div>
         ${st ? `<div class="set-sub">EPUB: ${fmtSize(st.epubBytes)} · Ảnh bìa: ${fmtSize(st.coverBytes)}</div>` : ''}
-        ${st && st.epubBytes > 0 ? `<button type="button" class="scan-btn" data-act="cleanup-epubs">Dọn file EPUB thừa trên Cloud (${fmtSize(st.epubBytes)})</button>` : ''}
+        ${st ? `<button type="button" class="scan-btn" data-act="cleanup-orphans">Dọn rác Cloud (file mồ côi)</button>` : ''}
       </div>
       <div class="set-card">
         <div class="set-head">
           <div>
             <div class="set-title">Bộ nhớ Offline trên máy</div>
-            <div class="set-sub">${books.length} cuốn đã tải về Tủ sách</div>
+            <div class="set-sub">${offlineBooks.length} / ${books.length} cuốn đã lưu offline trên máy này</div>
           </div>
           <span class="set-title">${fmtSize(localBytes)}</span>
         </div>
@@ -369,13 +371,13 @@ $('list').addEventListener('click', async e=>{
     }
     return;
   }
-  const cleanBtn = e.target.closest('[data-act="cleanup-epubs"]');
+  const cleanBtn = e.target.closest('[data-act="cleanup-orphans"]');
   if(cleanBtn){
-    if(typeof cloudCleanupEpubs === 'function' && confirm('Xóa toàn bộ file .epub cũ trên Supabase Storage để giải phóng dung lượng?\n(Tiến độ đọc và ảnh bìa vẫn được giữ nguyên.)')){
-      busy(true, 'Đang dọn file EPUB trên Cloud...');
+    if(typeof cloudCleanupOrphans === 'function' && confirm('Dọn các file rác / ảnh bìa mồ côi trên Supabase Storage?\n(Các sách đang có trong Tủ sách được giữ nguyên 100%.)')){
+      busy(true, 'Đang dọn rác Cloud...');
       try{
-        const n = await cloudCleanupEpubs();
-        toast(n ? `Đã dọn ${n} file EPUB trên Cloud!` : 'Không có file EPUB nào cần dọn.', 2400);
+        const n = await cloudCleanupOrphans();
+        toast(n ? `Đã dọn ${n} file rác trên Cloud!` : 'Cloud đã sạch sẽ, không có file rác.', 2400);
       }catch(err){
         toast('Lỗi dọn Cloud: ' + err.message, 3000);
       }
@@ -613,10 +615,11 @@ async function addBlob(blob, fname, prog={}){
   }
   await idbPutMetaLocal(meta);
 
-  // Background Cloud Sync không chặn UI (chỉ đẩy ảnh bìa nén + metadata, không đẩy ruột .epub)
+  // Background Cloud Sync không chặn UI (đẩy ảnh bìa + file EPUB + metadata để mọi thiết bị đều có)
   (async () => {
     try{
       if(info.cover && typeof cloudSaveCover === 'function') await cloudSaveCover(id, info.cover);
+      if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
       if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);
       if(typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)){
         const idx = cloudCatalog.findIndex(x => x.id === id);
@@ -625,6 +628,7 @@ async function addBlob(blob, fname, prog={}){
         else cloudCatalog.push(catItem);
         if(typeof saveCloudCatalogCache === 'function') saveCloudCatalogCache();
       }
+      if(typeof getCloudStorageUsage === 'function') getCloudStorageUsage();
     }catch(err){}
   })();
 

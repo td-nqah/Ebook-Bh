@@ -92,17 +92,16 @@ async function openBook(id, speak){
       const res = await cloudGetFile(id);
       if(res?.data){
         buf = typeof toZipBuffer === 'function' ? await toZipBuffer(res.data) : res.data;
-        if(buf) await idbPutFileLocal(id, buf);
+        if(buf){
+          await idbPutFileLocal(id, buf);
+          if(typeof downloadedIds !== 'undefined') downloadedIds.add(id);
+        }
       } else if(res?.status === 'offline' || res?.status === 'network_error'){
         busy(false); exitReaderFullscreen();
         return toast('Mất kết nối mạng, chưa thể tải sách từ Cloud. Vui lòng thử lại sau.', 3500);
       } else if(res?.status === 'not_found'){
         busy(false); exitReaderFullscreen();
-        if(confirm(`"${meta.name}" không còn tồn tại trên Cloud. Xóa khỏi tủ sách?`)){
-          await dbDel(id);
-          refresh();
-        }
-        return;
+        return toast('File truyện đang được đồng bộ từ thiết bị gốc lên Cloud, vui lòng thử lại sau ít giây.', 3500);
       }
     }
     if(!buf){

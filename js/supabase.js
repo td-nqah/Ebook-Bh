@@ -152,18 +152,30 @@ async function cloudDeleteBook(id){
 }
 
 async function cloudSaveFile(id, blob){
-  if(!sb || !id || !blob) return;
+  if(!sb || !id || !blob) return false;
   try{
     const uploadData = (blob instanceof ArrayBuffer || ArrayBuffer.isView(blob))
       ? new Blob([blob], { type: 'application/epub+zip' })
       : blob;
+    if(uploadData.size > 50 * 1024 * 1024){
+      if(typeof toast === 'function') toast('Sách vượt giới hạn 50 MB của Cloud, chỉ lưu cục bộ trên máy này', 3800);
+      return false;
+    }
     const { error } = await sb.storage.from('epubs').upload(`${id}.epub`, uploadData, {
       upsert: true,
       contentType: 'application/epub+zip'
     });
-    if(error) console.warn('Supabase upload error:', error);
+    if(error){
+      if(/413|too large|payload/i.test(error.message || '') && typeof toast === 'function'){
+        toast('Sách vượt giới hạn 50 MB của Cloud, chỉ lưu cục bộ trên máy này', 3800);
+      }
+      console.warn('Supabase upload error:', error);
+      return false;
+    }
+    return true;
   }catch(e){
     console.warn('Supabase upload error:', e);
+    return false;
   }
 }
 
@@ -385,8 +397,16 @@ async function syncWithCloud(){
   if(!sb || syncing) return;
   syncing = true;
   try{
-    const { data: rows, error } = await sb.from('books').select('*');
-    if(error) throw error;
+    const [dbRes, storageRes] = await Promise.all([
+      sb.from('books').select('*'),
+      sb.storage.from('epubs').list('', { limit: 1000 }).catch(() => ({ data: null, error: true }))
+    ]);
+    if(dbRes.error) throw dbRes.error;
+    const rows = dbRes.data;
+    const storageListOk = !storageRes?.error && Array.isArray(storageRes?.data);
+    const cloudEpubIdSet = new Set(
+      (storageRes?.data || []).filter(f => f?.name && f.name.endsWith('.epub')).map(f => f.name.replace(/\.epub$/i, ''))
+    );
 
     const cloudBooks = {};
     const cloudByName = {};
@@ -453,7 +473,7 @@ async function syncWithCloud(){
       }
     }
 
-    // 1. Đồng bộ metadata/tiến độ/bìa/xóa từ Cloud về local
+    // 1. Đồng bộ metadata/tiến độ/bìa/xóa từ Cloud về local (mọi sách trên Cloud đều hiện ở mọi máy)
     for(const id of Object.keys(cloudBooks)){
       const cb = cloudBooks[id];
       const lb = localMap[id];
@@ -467,7 +487,6 @@ async function syncWithCloud(){
         }
         continue;
       }
-      if(!hasLocalFile) continue;
       const res = await mergeBookFromRemote(lb, cb);
       if(res.changed){
         metaChanged = true;
@@ -478,7 +497,7 @@ async function syncWithCloud(){
     if(metaChanged && typeof refresh === 'function') await refresh();
     else if(typeof renderLib === 'function') renderLib();
 
-    // 2. Đẩy metadata/tiến độ/bìa local mới hơn lên Cloud
+    // 2. Đẩy file EPUB (nếu chưa có trên Storage) + metadata/tiến độ/bìa local mới hơn lên Cloud
     let catalogDirty = false;
     for(const id of Object.keys(localMap)){
       if(!localFileKeySet.has(id)) continue;
@@ -488,7 +507,14 @@ async function syncWithCloud(){
         const reAdded = (curLocal.added || 0) > (cb.updatedAt || 0);
         if(!reAdded) continue;
       }
+      const needFileUpload = (storageListOk && !cloudEpubIdSet.has(id)) || ((curLocal.fileUpdatedAt || 0) > (cb?.fileUpdatedAt || 0));
+      let uploadedFile = false;
+      if(needFileUpload){
+        const blob = await dbGetFile(id);
+        if(blob) uploadedFile = await cloudSaveFile(id, blob);
+      }
       const needMetaUpload = !cb
+        || uploadedFile
         || ((curLocal.updatedAt || 0) > (cb.updatedAt || 0))
         || ((curLocal.progressUpdatedAt || 0) > (cb.progressUpdatedAt || 0))
         || ((curLocal.opened || 0) > (cb.opened || 0))
@@ -588,15 +614,11 @@ async function handleRealtimeChange(payload){
       }
     }
 
-    const hasLocalFile = !!(await dbGetFile(remote.id));
-    if(hasLocalFile){
-      const localBooks = await dbAll();
-      const local = localBooks.find(b => b.id === remote.id);
-      const res = await mergeBookFromRemote(local, remote);
-      if(res.changed && typeof refresh === 'function') refresh();
-    } else if(typeof renderLib === 'function'){
-      renderLib();
-    }
+    const localBooks = await dbAll();
+    const local = localBooks.find(b => b.id === remote.id);
+    const res = await mergeBookFromRemote(local, remote);
+    if(res.changed && typeof refresh === 'function') refresh();
+    else if(typeof renderLib === 'function') renderLib();
   }catch(e){
     console.warn('Realtime change error:', e);
   }
@@ -651,21 +673,46 @@ async function getCloudStorageUsage() {
   return cloudStorageStats;
 }
 
-async function cloudCleanupEpubs() {
+async function cloudCleanupOrphans() {
   if (!sb) return 0;
   let removed = 0;
   try {
-    const { data: rootFiles, error } = await sb.storage.from('epubs').list('', { limit: 1000 });
-    if (error) throw error;
-    const epubNames = (rootFiles || []).filter(f => f?.name && f.name.endsWith('.epub')).map(f => f.name);
-    if (epubNames.length) {
-      const { error: delErr } = await sb.storage.from('epubs').remove(epubNames);
+    const [{ data: rows, error: dbErr }, { data: rootFiles }, { data: coverFiles }] = await Promise.all([
+      sb.from('books').select('id,updated_at,data'),
+      sb.storage.from('epubs').list('', { limit: 1000 }),
+      sb.storage.from('epubs').list('covers', { limit: 1000 })
+    ]);
+    if (dbErr) throw dbErr;
+    const activeIds = new Set();
+    const oldTombstones = [];
+    const weekAgo = Date.now() - 7 * 86400 * 1000;
+    for (const r of (rows || [])) {
+      if (!r?.data || r.id === SETTINGS_ID || r.data.isSettings) continue;
+      if (!r.data.deleted) activeIds.add(r.id);
+      else if ((r.data.updatedAt || r.updated_at || 0) < weekAgo) oldTombstones.push(r.id);
+    }
+    const delPaths = [];
+    for (const f of (rootFiles || [])) {
+      if (f?.name && f.name.endsWith('.epub') && !activeIds.has(f.name.replace(/\.epub$/i, ''))) {
+        delPaths.push(f.name);
+      }
+    }
+    for (const f of (coverFiles || [])) {
+      if (f?.name && f.name.endsWith('.jpg') && !activeIds.has(f.name.replace(/\.jpg$/i, ''))) {
+        delPaths.push(`covers/${f.name}`);
+      }
+    }
+    if (delPaths.length) {
+      const { error: delErr } = await sb.storage.from('epubs').remove(delPaths);
       if (delErr) throw delErr;
-      removed = epubNames.length;
+      removed += delPaths.length;
+    }
+    if (oldTombstones.length) {
+      await sb.from('books').delete().in('id', oldTombstones);
     }
     await getCloudStorageUsage();
   } catch (e) {
-    console.warn('Cleanup epubs error:', e);
+    console.warn('Cleanup orphans error:', e);
     throw e;
   }
   return removed;
