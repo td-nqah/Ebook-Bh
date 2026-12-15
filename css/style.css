@@ -499,7 +499,11 @@ svg.i {
 }
 #hdrBtn,
 #tools .sq,
-#tools .field:not(.open) {
+#tools .field:not(.open),
+.rhead .sq,
+.ftoggle,
+.menu .step button,
+.menu .msel {
   background: transparent;
   border-color: transparent;
 }
