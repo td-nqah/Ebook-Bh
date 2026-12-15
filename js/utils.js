@@ -24,6 +24,7 @@ const P = {
   home:'<path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>',
   reload:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
   eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  bookshelf:'<rect x="2" y="5" width="4.5" height="16" rx="0.5"/><rect x="6.5" y="2" width="5" height="19" rx="0.5"/><rect x="11.5" y="9" width="6" height="12" rx="0.5"/><rect x="17.5" y="3" width="4.5" height="18" rx="0.5"/><path d="M2 16h4.5M6.5 6h5M6.5 17h5M13.5 12h2v2h-2zM17.5 15h4.5M17.5 18h4.5"/>',
 };
 const ic = (n,s) => `<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${P[n]}</svg>`;
 document.querySelectorAll('[data-i]').forEach(e => {
