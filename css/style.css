@@ -501,9 +501,7 @@ svg.i {
 #tools .sq,
 #tools .field:not(.open),
 .rhead .sq,
-.ftoggle,
-.menu .step button,
-.menu .msel {
+.ftoggle {
   background: transparent;
   border-color: transparent;
 }
@@ -1482,6 +1480,11 @@ svg.i {
   height: 14px;
   flex: none;
   color: var(--muted);
+}
+.menu .step button,
+.menu .msel {
+  background: transparent;
+  border-color: transparent;
 }
 
 .mdd-sub {
