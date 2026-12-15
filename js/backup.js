@@ -106,12 +106,12 @@ menuEl.innerHTML = `
     </div>
   </div>
   <div class="pop-sep"></div>
-  <button data-a="reload">Tải lại trang</button>
-  <button data-a="prog">Sao lưu tiến độ (nhẹ)</button>
-  <button data-a="all">Sao lưu cả sách (.zip)</button>
-  <button data-a="restore">Khôi phục từ file</button>
-  <button data-a="install">Cài lên màn hình chính</button>
-  <button data-a="tabs">Ẩn / hiện thanh tab</button>
+  <button data-a="reload">${ic('reload', 15)}<span>Tải lại trang</span></button>
+  <button data-a="prog">${ic('download', 15)}<span>Sao lưu tiến độ (nhẹ)</span></button>
+  <button data-a="all">${ic('archive', 15)}<span>Sao lưu cả sách (.zip)</span></button>
+  <button data-a="restore">${ic('filePlus', 15)}<span>Khôi phục từ file</span></button>
+  <button data-a="install">${ic('home', 15)}<span>Cài lên màn hình chính</span></button>
+  <button data-a="tabs">${ic('eye', 15)}<span>Ẩn / hiện thanh tab</span></button>
   <input type="file" id="restoreFile" accept=".json,.zip,application/json,application/zip" hidden>`;
 document.body.appendChild(menuEl);
 $('hdrBtn').onclick = e => {

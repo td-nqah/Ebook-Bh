@@ -1586,6 +1586,17 @@ svg.i {
 .pop > button:hover, .pop > button:active {
   background: var(--card-hover);
 }
+.pop > button[data-a] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pop > button[data-a] svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  opacity: 0.82;
+}
 .pop > button.cur {
   color: var(--accent);
   font-weight: 600;
