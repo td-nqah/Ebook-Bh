@@ -1395,7 +1395,8 @@ svg.i {
   position: absolute;
   right: max(12px, calc(50% - 410px + 16px));
   top: calc(var(--sat) + 56px);
-  width: 268px;
+  width: 316px;
+  max-width: calc(100vw - 24px);
   background: var(--card);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
@@ -1416,7 +1417,16 @@ svg.i {
 .menu .r.theme-r {
   padding: 4px 0 9px;
   margin-bottom: 4px;
+  gap: 12px;
   border-bottom: 1px solid var(--line);
+}
+.menu .rsearch {
+  padding: 0 0 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.menu .rsearch .field {
+  height: 38px;
 }
 .menu .step {
   display: flex;
