@@ -22,15 +22,13 @@ const FONTS=[
   {v:"Georgia,'Songti SC','Noto Serif',serif",t:'Serif'},
   {v:"ui-monospace,Menlo,Consolas,monospace",t:'Mono'}
 ];
-let VOICES=[
-  {v:'edge:vi-VN-NamMinhNeural',t:'Nam Minh (Trầm ấm - Online)',ai:true},
-  {v:'edge:vi-VN-HoaiMyNeural',t:'Hoài My (Truyền cảm - Online)',ai:true},
-  {v:'offline:quanghuy',t:'Quang Huy (Nam trầm - Offline)',offlineId:'quanghuy',sizeLabel:'77 MB'},
-  {v:'offline:vivos_nam',t:'Nam VIVOS (Nhẹ - Offline)',offlineId:'vivos_nam',sizeLabel:'28 MB'},
-  {v:'',t:'Mặc định thiết bị'}
+const VOICES=[
+  {v:'',t:'Mặc định'},
+  {v:'edge:vi-VN-NamMinhNeural',t:'Nam Minh',ai:true},
+  {v:'edge:vi-VN-HoaiMyNeural',t:'Hoài My',ai:true}
 ];
 const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":"","voice":"edge:vi-VN-NamMinhNeural"}');
-if(S.voice === undefined) S.voice = 'edge:vi-VN-NamMinhNeural';
+if(S.voice === undefined || !VOICES.some(v=>v.v===S.voice)) S.voice = 'edge:vi-VN-NamMinhNeural';
 if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
 function applySet({ fromSync = false } = {}){
   const d=document.documentElement.style;
@@ -587,32 +585,10 @@ $('voiceList').addEventListener('click',async e=>{
 });
 if($('trans')) $('trans').onclick=()=>toast('Tính năng dịch sẽ bổ sung sau');
 
-// Nạp danh sách giọng đọc: Online AI Neural + Offline Nam AI + Giọng thiết bị
 function loadVoices(){
-  const baseVoices = [
-    {v:'edge:vi-VN-NamMinhNeural',t:'Nam Minh (Trầm ấm - Online)',ai:true},
-    {v:'edge:vi-VN-HoaiMyNeural',t:'Hoài My (Truyền cảm - Online)',ai:true},
-    {v:'offline:quanghuy',t:'Quang Huy (Nam trầm - Offline)',offlineId:'quanghuy',sizeLabel:'77 MB'},
-    {v:'offline:vivos_nam',t:'Nam VIVOS (Nhẹ - Offline)',offlineId:'vivos_nam',sizeLabel:'28 MB'},
-    {v:'',t:'Mặc định thiết bị'}
-  ];
-  if(!('speechSynthesis' in window)){
-    VOICES = baseVoices;
-    if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
-    return;
-  }
-  const list=speechSynthesis.getVoices()
-    .filter(v=>/^vi/i.test(v.lang))
-    .sort((a,b)=>a.name.localeCompare(b.name));
-  VOICES=[...baseVoices, ...list.map(v=>({v:v.voiceURI,t:v.name}))];
   if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
 }
-if('speechSynthesis' in window){
-  loadVoices();
-  speechSynthesis.onvoiceschanged=loadVoices;
-} else {
-  loadVoices();
-}
+loadVoices();
 
 // Trình phát TTS: Dùng chung 1 Audio element để iOS Safari không chặn autoplay giữa các câu
 let speaking=false;
