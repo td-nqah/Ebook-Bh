@@ -1450,8 +1450,9 @@ svg.i {
 .menu .step span {
   min-width: 38px;
   text-align: center;
-  color: var(--muted);
+  color: var(--text);
   font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .menu .msel {
@@ -1493,13 +1494,20 @@ svg.i {
 }
 
 .mdd-sub {
-  background: var(--sub-bg);
-  border: 1px solid var(--line);
-  border-radius: var(--r-s);
-  margin: 4px 0 8px;
-  padding: 4px 0;
-  max-height: 210px;
+  position: fixed;
+  z-index: 95;
+  min-width: 215px;
+  max-width: calc(100vw - 24px);
+  max-height: min(320px, 60dvh);
   overflow-y: auto;
+  background: var(--overlay);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 20px 50px var(--shadow);
+  animation: ebh-pop 160ms var(--ease-out) both;
 }
 .mdd-sub .it {
   display: flex;

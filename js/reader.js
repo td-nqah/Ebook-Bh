@@ -512,6 +512,16 @@ function toggleSubList(kind){
     }).join('');
   }
   box.classList.remove('hidden');
+  const btn = $(kind === 'ff' ? 'ffBtn' : 'voiceBtn');
+  if(btn){
+    const r = btn.getBoundingClientRect();
+    const bw = box.offsetWidth || 220;
+    const bh = box.offsetHeight || 220;
+    const left = Math.max(12, Math.min(r.right - bw, window.innerWidth - bw - 12));
+    const top = (r.bottom + 8 + bh > window.innerHeight - 12) ? Math.max(12, r.top - bh - 8) : r.bottom + 8;
+    box.style.left = left + 'px';
+    box.style.top = top + 'px';
+  }
   const curEl = box.querySelector('.cur');
   if(curEl) box.scrollTop = curEl.offsetTop - box.clientHeight / 3;
 }
