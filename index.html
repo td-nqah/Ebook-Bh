@@ -24,7 +24,7 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="css/style.css?v=109">
+<link rel="stylesheet" href="css/style.css?v=110">
 </head>
 <body>
 <div class="net-pill hidden" id="netPill">Chế độ đọc Offline</div>
@@ -72,12 +72,11 @@
     <div class="rtop-prog">
       <div class="bar"><i id="pbar"></i></div>
       <div class="rtop-prog-row">
-        <span class="rtop-prog-title" id="rtitleMini"></span>
-        <div class="rtop-prog-stat">
-          <span id="pch"></span>
-          <b id="ppct">0%</b>
+        <span class="rtop-prog-ch" id="pch"></span>
+        <div class="rtop-prog-right">
+          <b class="rtop-prog-pct" id="ppct">0%</b>
+          <button class="sq ftoggle" id="foldToggle" aria-label="Hiện/ẩn công cụ"><span data-i="chevD"></span></button>
         </div>
-        <button class="sq ftoggle" id="foldToggle" aria-label="Hiện/ẩn công cụ"><span data-i="chevD"></span></button>
       </div>
     </div>
     <div class="menu hidden" id="menu">
@@ -102,13 +101,13 @@
   </div>
 </div>
 
-<script src="js/utils.js?v=109"></script>
-<script src="js/epub.js?v=109"></script>
-<script src="js/library.js?v=109"></script>
-<script src="js/offline-tts.js?v=109"></script>
-<script src="js/reader.js?v=109"></script>
-<script src="js/backup.js?v=109"></script>
+<script src="js/utils.js?v=110"></script>
+<script src="js/epub.js?v=110"></script>
+<script src="js/library.js?v=110"></script>
+<script src="js/offline-tts.js?v=110"></script>
+<script src="js/reader.js?v=110"></script>
+<script src="js/backup.js?v=110"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="js/supabase.js?v=109"></script>
+<script defer src="js/supabase.js?v=110"></script>
 </body>
 </html>

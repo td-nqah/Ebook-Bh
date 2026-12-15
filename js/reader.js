@@ -159,7 +159,6 @@ async function openBook(id, speak){
   $('reader').classList.remove('immersive');
   $('lib').classList.add('hidden'); $('reader').classList.remove('hidden');
   $('rtitle').textContent=meta.name;
-  if($('rtitleMini')) $('rtitleMini').textContent=meta.name;
   meta.opened=Date.now();
   try{ history.pushState({ ebhReader: id }, ''); }catch(e){}
   await showChapter(R.idx, meta.scroll||0);
