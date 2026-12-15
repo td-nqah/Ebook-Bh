@@ -19,8 +19,8 @@ const FONTS=[
   {v:"-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',Roboto,'Noto Sans',sans-serif",t:'Hệ thống'},
   {v:"'Lora',Georgia,serif",t:'Lora'},
   {v:"'Literata',Georgia,serif",t:'Literata'},
-  {v:"Georgia,'Songti SC','Noto Serif',serif",t:'Serif'},
-  {v:"ui-monospace,Menlo,Consolas,monospace",t:'Mono'}
+  {v:"'Be Vietnam Pro',sans-serif",t:'Be Vietnam Pro'},
+  {v:"'Times New Roman',Times,serif",t:'Times New Roman'}
 ];
 const VOICES=[
   {v:'',t:'Mặc định'},
