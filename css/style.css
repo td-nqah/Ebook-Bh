@@ -1489,7 +1489,7 @@ svg.i {
 .menu .msel {
   width: 114px;
   justify-content: space-between;
-  padding: 0 6px;
+  padding: 0 8px 0 13px;
 }
 
 .mdd-sub {
