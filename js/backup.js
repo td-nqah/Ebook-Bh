@@ -106,17 +106,22 @@ menuEl.innerHTML = `
     </div>
   </div>
   <div class="pop-sep"></div>
+  <button data-a="install">${ic('home', 15)}<span>Cài PWA</span></button>
   <button data-a="reload">${ic('reload', 15)}<span>Tải lại trang</span></button>
-  <button data-a="prog">${ic('download', 15)}<span>Sao lưu tiến độ (nhẹ)</span></button>
-  <button data-a="all">${ic('archive', 15)}<span>Sao lưu cả sách (.zip)</span></button>
   <button data-a="restore">${ic('filePlus', 15)}<span>Khôi phục từ file</span></button>
-  <button data-a="install">${ic('home', 15)}<span>Cài lên màn hình chính</span></button>
-  <button data-a="tabs">${ic('eye', 15)}<span>Ẩn / hiện thanh tab</span></button>
+  <button data-a="prog">${ic('download', 15)}<span>Sao lưu tiến độ (.js)</span></button>
+  <button data-a="all">${ic('archive', 15)}<span>Sao lưu cả sách (.zip)</span></button>
+  <button data-a="tabs">${ic('eye', 15)}<span>Ẩn thanh tab</span></button>
   <input type="file" id="restoreFile" accept=".json,.zip,application/json,application/zip" hidden>`;
 document.body.appendChild(menuEl);
+function syncTabsLabel() {
+  const sp = menuEl.querySelector('button[data-a="tabs"] span');
+  if (sp) sp.textContent = document.querySelector('.nav-row')?.classList.contains('hidden') ? 'Hiện thanh tab' : 'Ẩn thanh tab';
+}
 $('hdrBtn').onclick = e => {
   e.stopPropagation();
   if (typeof closeBookMenu === 'function') closeBookMenu();
+  syncTabsLabel();
   menuEl.classList.toggle('hidden');
 };
 document.addEventListener('click', e => { if (!e.target.closest('.pop')) menuEl.classList.add('hidden'); });
@@ -134,6 +139,6 @@ menuEl.addEventListener('click', e => {
   else if (a === 'all') exportAll();
   else if (a === 'restore') $('restoreFile').click();
   else if (a === 'install') installApp();
-  else if (a === 'tabs') document.querySelector('.nav-row')?.classList.toggle('hidden');
+  else if (a === 'tabs') { document.querySelector('.nav-row')?.classList.toggle('hidden'); syncTabsLabel(); }
 });
 $('restoreFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFile(f); };
