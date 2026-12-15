@@ -26,9 +26,7 @@ const VOICES=[
   {v:'',t:'Mặc định'},
   {v:'edge:vi-VN-NamMinhNeural',t:'Nam Minh',ai:true},
   {v:'edge:vi-VN-HoaiMyNeural',t:'Hoài My',ai:true},
-  {v:'offline:quanghuy',t:'Quang Huy (Offline)',offlineId:'quanghuy',sizeLabel:'77 MB'},
-  {v:'offline:vais1000',t:'VAIS1000 Nữ (Offline)',offlineId:'vais1000',sizeLabel:'63 MB'},
-  {v:'offline:vivos_nam',t:'VIVOS Nam (Offline)',offlineId:'vivos_nam',sizeLabel:'28 MB'}
+  {v:'offline:quanghuy',t:'Quang Huy (Offline)',offlineId:'quanghuy',sizeLabel:'77 MB'}
 ];
 const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":"","voice":"edge:vi-VN-NamMinhNeural"}');
 if(S.voice === undefined || !VOICES.some(v=>v.v===S.voice)) S.voice = 'edge:vi-VN-NamMinhNeural';

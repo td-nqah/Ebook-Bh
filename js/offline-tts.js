@@ -24,22 +24,6 @@
       speakerId: 2,
       onnxUrl: 'https://huggingface.co/CakeByVPBank/piper-pgl-v4-vi_VN-version39_epoch39/resolve/main/vi_VN-csa-voice-piper-v3-medium.onnx',
       jsonUrl: 'https://huggingface.co/CakeByVPBank/piper-pgl-v4-vi_VN-version39_epoch39/resolve/main/vi_VN-csa-voice-piper-v3-medium.onnx.json'
-    },
-    vivos_nam: {
-      id: 'vivos_nam',
-      name: 'Nam VIVOS (Nhẹ - Offline AI)',
-      sizeLabel: '28 MB',
-      speakerId: 0,
-      onnxUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vivos/x_low/vi_VN-vivos-x_low.onnx',
-      jsonUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vivos/x_low/vi_VN-vivos-x_low.onnx.json'
-    },
-    vais1000: {
-      id: 'vais1000',
-      name: 'VAIS1000 Nữ (Offline AI)',
-      sizeLabel: '63 MB',
-      speakerId: 0,
-      onnxUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx',
-      jsonUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json'
     }
   };
 
