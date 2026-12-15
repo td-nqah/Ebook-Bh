@@ -497,7 +497,9 @@ svg.i {
   height: 21px;
   flex: none;
 }
-#hdrBtn {
+#hdrBtn,
+#tools .sq,
+#tools .field:not(.open) {
   background: transparent;
   border-color: transparent;
 }
