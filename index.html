@@ -16,7 +16,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&family=Lora:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
 <script>
 (() => {
-  const m = { dark: '#131518', white: '#fafafa', gray: '#eceef1', beige: '#ede5d8', sand: '#e0ceb7' };
+  const m = { dark: '#131518', white: '#fafafa', gray: '#eceef1', beige: '#ede5d8', sand: '#e0ceb7', eink: '#e3e2dc' };
   const t = localStorage.getItem('ebh_theme');
   if (t && m[t]) {
     document.documentElement.dataset.theme = t;
@@ -24,7 +24,7 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="css/style.css?v=90">
+<link rel="stylesheet" href="css/style.css?v=91">
 </head>
 <body>
 <div class="net-pill hidden" id="netPill">Chế độ đọc Offline</div>
@@ -82,7 +82,7 @@
       </div>
     </div>
     <div class="menu hidden" id="menu">
-      <div class="r theme-r">Màu nền<div class="theme-swatches"><button type="button" class="swatch" data-theme-opt="dark" title="Tối" aria-label="Màu tối"></button><button type="button" class="swatch" data-theme-opt="white" title="Trắng" aria-label="Màu trắng"></button><button type="button" class="swatch" data-theme-opt="gray" title="Xám rất nhạt" aria-label="Màu xám rất nhạt"></button><button type="button" class="swatch" data-theme-opt="beige" title="Be" aria-label="Màu be"></button><button type="button" class="swatch" data-theme-opt="sand" title="Vàng cát" aria-label="Màu vàng cát"></button></div></div>
+      <div class="r theme-r">Màu nền<div class="theme-swatches"><button type="button" class="swatch" data-theme-opt="dark" title="Tối" aria-label="Màu tối"></button><button type="button" class="swatch" data-theme-opt="white" title="Trắng" aria-label="Màu trắng"></button><button type="button" class="swatch" data-theme-opt="gray" title="Xám rất nhạt" aria-label="Màu xám rất nhạt"></button><button type="button" class="swatch" data-theme-opt="beige" title="Be" aria-label="Màu be"></button><button type="button" class="swatch" data-theme-opt="sand" title="Vàng cát" aria-label="Màu vàng cát"></button><button type="button" class="swatch" data-theme-opt="eink" title="E-ink" aria-label="Màu E-ink"></button></div></div>
       <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1">−</button><span id="vfs"></span><button data-k="fs" data-d="1">+</button></div></div>
       <div class="r">Giãn dòng<div class="step"><button data-k="lh" data-d="-1">−</button><span id="vlh"></span><button data-k="lh" data-d="1">+</button></div></div>
       <div class="r">Thụt đầu dòng<button type="button" class="mtog on" id="indentBtn" aria-pressed="true">1cm</button></div>
@@ -103,13 +103,13 @@
   </div>
 </div>
 
-<script src="js/utils.js?v=90"></script>
-<script src="js/epub.js?v=90"></script>
-<script src="js/library.js?v=90"></script>
-<script src="js/offline-tts.js?v=90"></script>
-<script src="js/reader.js?v=90"></script>
-<script src="js/backup.js?v=90"></script>
+<script src="js/utils.js?v=91"></script>
+<script src="js/epub.js?v=91"></script>
+<script src="js/library.js?v=91"></script>
+<script src="js/offline-tts.js?v=91"></script>
+<script src="js/reader.js?v=91"></script>
+<script src="js/backup.js?v=91"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="js/supabase.js?v=90"></script>
+<script defer src="js/supabase.js?v=91"></script>
 </body>
 </html>

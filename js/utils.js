@@ -87,7 +87,8 @@ const THEMES = {
   white: { name: 'Trắng', bar: '#fafafa' },
   gray: { name: 'Xám rất nhạt', bar: '#eceef1' },
   beige: { name: 'Màu be', bar: '#ede5d8' },
-  sand: { name: 'Vàng cát', bar: '#e0ceb7' }
+  sand: { name: 'Vàng cát', bar: '#e0ceb7' },
+  eink: { name: 'E-ink', bar: '#e3e2dc' }
 };
 
 function applyTheme(id, { notify = false, fromSync = false } = {}) {

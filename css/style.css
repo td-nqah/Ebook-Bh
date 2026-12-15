@@ -201,6 +201,43 @@
   --scheme: light;
 }
 
+:root[data-theme="eink"] {
+  --bg: #eae9e4;
+  --bar: #e3e2dc;
+  --card: #efeee9;
+  --card-hover: #f5f4f0;
+  --line: rgba(17, 17, 17, 0.14);
+  --line-strong: rgba(17, 17, 17, 0.28);
+  --text: #161615;
+  --heading: #0c0c0b;
+  --muted: #555450;
+  --accent: #141413;
+  --accent-soft: rgba(20, 20, 19, 0.10);
+  --accent-line: rgba(20, 20, 19, 0.42);
+
+  --ok: #1f5f35;
+  --ok-bg: rgba(31, 95, 53, 0.10);
+  --ok-line: rgba(31, 95, 53, 0.26);
+  --warn: #8a4b12;
+  --warn-bg: rgba(138, 75, 18, 0.10);
+  --warn-line: rgba(138, 75, 18, 0.26);
+  --danger: #9e2a2a;
+  --danger-bg: rgba(158, 42, 42, 0.10);
+  --danger-line: rgba(158, 42, 42, 0.28);
+
+  --overlay: rgba(239, 238, 233, 0.98);
+  --sub-bg: rgba(17, 17, 17, 0.05);
+  --spin-bg: rgba(234, 233, 228, 0.82);
+  --shadow: rgba(17, 17, 17, 0.14);
+  --bar-track: rgba(17, 17, 17, 0.12);
+  --badge-bg: rgba(17, 17, 17, 0.07);
+  --hover-tint: rgba(17, 17, 17, 0.055);
+  --pinned-bg: rgba(20, 20, 19, 0.05);
+  --pinned-hover: rgba(20, 20, 19, 0.09);
+  --chk-fg: #efeee9;
+  --scheme: light;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -1265,6 +1302,10 @@ svg.i {
 .swatch[data-theme-opt="sand"] {
   background: #eadbc8;
   color: #2a2118;
+}
+.swatch[data-theme-opt="eink"] {
+  background: #eae9e4;
+  color: #141413;
 }
 .swatch:active {
   transform: scale(0.94);
