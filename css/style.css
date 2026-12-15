@@ -497,6 +497,10 @@ svg.i {
   height: 21px;
   flex: none;
 }
+#hdrBtn {
+  background: transparent;
+  border-color: transparent;
+}
 
 .top:has(.nav-row.hidden) .brand {
   border-bottom: 1px solid var(--line);
