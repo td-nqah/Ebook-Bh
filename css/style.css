@@ -1433,7 +1433,8 @@ svg.i {
 .menu .step {
   display: flex;
   align-items: center;
-  gap: 4px;
+  justify-content: space-between;
+  width: 179px;
 }
 .menu .step button {
   width: 34px;
@@ -1488,9 +1489,17 @@ svg.i {
   border-color: transparent;
 }
 .menu .msel {
-  width: 114px;
+  width: 179px;
   justify-content: space-between;
-  padding: 0 8px 0 13px;
+  padding: 0 8px 0 0;
+}
+.menu .step button:first-child {
+  justify-content: flex-start;
+  width: 24px;
+}
+.menu .step button:last-child {
+  justify-content: flex-end;
+  width: 24px;
 }
 
 .mdd-sub {
