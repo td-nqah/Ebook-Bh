@@ -1463,29 +1463,6 @@ svg.i {
   flex: none;
   color: var(--muted);
 }
-.menu .mtog {
-  height: 30px;
-  min-width: 64px;
-  padding: 0 12px;
-  border-radius: var(--r-s);
-  background: var(--card-hover);
-  border: 1px solid var(--line);
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  transition: background var(--t-fast) var(--ease-out),
-              border-color var(--t-fast) var(--ease-out),
-              color var(--t-fast) var(--ease-out),
-              transform var(--t-fast) var(--ease-out);
-}
-.menu .mtog:active {
-  transform: scale(0.96);
-}
-.menu .mtog.on {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-  color: var(--accent);
-}
 
 .mdd-sub {
   background: var(--sub-bg);
@@ -1735,8 +1712,7 @@ svg.i {
     color: var(--heading);
   }
   .menu .step button:hover,
-  .menu .msel:hover,
-  .menu .mtog:hover {
+  .menu .msel:hover {
     border-color: var(--line-strong);
   }
   .field button:hover {
@@ -1770,8 +1746,7 @@ svg.i {
   .sbtn:active,
   .field button:active,
   .menu .step button:active,
-  .menu .msel:active,
-  .menu .mtog:active {
+  .menu .msel:active {
     transform: none;
   }
   .tab::after,

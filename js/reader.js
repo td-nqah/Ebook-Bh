@@ -32,20 +32,14 @@ let VOICES=[
 const S = JSON.parse(localStorage.getItem('xt-set')||'{"fs":17,"lh":1.6,"ff":"","voice":"edge:vi-VN-NamMinhNeural"}');
 if(S.voice === undefined) S.voice = 'edge:vi-VN-NamMinhNeural';
 if(S.ff && !FONTS.some(f=>f.v===S.ff)) S.ff='';
-if(typeof S.indent !== 'boolean') S.indent = true;
 function applySet({ fromSync = false } = {}){
   const d=document.documentElement.style;
   d.setProperty('--fs',S.fs+'px'); d.setProperty('--lh',S.lh);
-  d.setProperty('--indent',S.indent ? '1cm' : '0');
+  d.setProperty('--indent','1cm');
   if(S.ff) d.setProperty('--ff',S.ff); else d.removeProperty('--ff');
   $('vfs').textContent=S.fs; $('vlh').textContent=S.lh.toFixed(1);
   if($('ffText')) $('ffText').textContent=(FONTS.find(f=>f.v===S.ff)||FONTS[0]).t;
   if($('voiceText')) $('voiceText').textContent=(VOICES.find(v=>v.v===S.voice)||VOICES[0]).t;
-  if($('indentBtn')){
-    $('indentBtn').classList.toggle('on', S.indent);
-    $('indentBtn').setAttribute('aria-pressed', S.indent ? 'true' : 'false');
-    $('indentBtn').textContent = S.indent ? '1cm' : 'Tắt';
-  }
   localStorage.setItem('xt-set',JSON.stringify(S));
   if(!fromSync && typeof cloudSaveSettings === 'function') cloudSaveSettings();
 }
@@ -537,11 +531,6 @@ $('menu').addEventListener('click',e=>{
   else S.lh=Math.max(1.3,Math.min(2.6,Math.round((S.lh+d*0.1)*10)/10));
   applySet();
 });
-if($('indentBtn')) $('indentBtn').onclick=e=>{
-  e.stopPropagation();
-  S.indent=!S.indent; applySet();
-  toast(S.indent?'Thụt đầu dòng: 1cm':'Đã tắt thụt đầu dòng',1200);
-};
 $('ffBtn').onclick=e=>{ e.stopPropagation(); toggleSubList('ff'); };
 $('voiceBtn').onclick=e=>{ e.stopPropagation(); toggleSubList('voice'); };
 
