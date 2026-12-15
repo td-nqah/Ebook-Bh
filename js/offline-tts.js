@@ -32,6 +32,14 @@
       speakerId: 0,
       onnxUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vivos/x_low/vi_VN-vivos-x_low.onnx',
       jsonUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vivos/x_low/vi_VN-vivos-x_low.onnx.json'
+    },
+    vais1000: {
+      id: 'vais1000',
+      name: 'VAIS1000 Nữ (Offline AI)',
+      sizeLabel: '63 MB',
+      speakerId: 0,
+      onnxUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx',
+      jsonUrl: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json'
     }
   };
 
