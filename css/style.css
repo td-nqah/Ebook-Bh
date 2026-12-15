@@ -1486,6 +1486,11 @@ svg.i {
   background: transparent;
   border-color: transparent;
 }
+.menu .msel {
+  width: 114px;
+  justify-content: space-between;
+  padding: 0 6px;
+}
 
 .mdd-sub {
   background: var(--sub-bg);
