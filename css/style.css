@@ -894,12 +894,6 @@ svg.i {
   width: 112px;
 }
 
-.del {
-  color: var(--muted);
-  padding: 8px;
-  margin-right: -6px;
-}
-
 .selbar {
   display: flex;
   align-items: center;
@@ -1100,8 +1094,8 @@ svg.i {
 }
 
 .ftoggle {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border-radius: 6px;
   color: var(--muted);
   margin-left: 4px;
@@ -1650,14 +1644,6 @@ svg.i {
   box-shadow: 0 16px 44px var(--shadow);
   animation: ebh-pop 180ms var(--ease-out) both;
 }
-.pop-title {
-  padding: 8px 12px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
 .pop > button {
   display: block;
   width: 100%;
@@ -1680,10 +1666,6 @@ svg.i {
   height: 15px;
   flex: none;
   opacity: 0.82;
-}
-.pop > button.cur {
-  color: var(--accent);
-  font-weight: 600;
 }
 .pop.book-menu {
   width: 152px;
@@ -1712,22 +1694,6 @@ svg.i {
 }
 .pop.book-menu > button.danger svg {
   opacity: 0.95;
-}
-.pop .pop-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.pop .pop-ck {
-  width: 16px;
-  flex: none;
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-}
-.pop .pop-ck svg {
-  width: 15px;
-  height: 15px;
 }
 
 .toast {
@@ -1788,12 +1754,12 @@ svg.i {
 
 /* ===== Hover micro-interactions (desktop/pointer devices only) ===== */
 @media (hover: hover) {
-  .book:not(.swiped):hover {
+  .book:hover {
     transform: translateY(-2px);
     background: var(--card-hover);
     border-color: var(--line-strong);
   }
-  .book:not(.swiped):hover .cover img {
+  .book:hover .cover img {
     transform: scale(1.03);
   }
   .sq:hover,
@@ -1838,8 +1804,8 @@ svg.i {
   .spin {
     animation: none !important;
   }
-  .book:not(.swiped):hover,
-  .book:not(.swiped):hover .cover img,
+  .book:hover,
+  .book:hover .cover img,
   .swatch:hover,
   .swatch:active,
   .sq:active,

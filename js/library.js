@@ -639,13 +639,15 @@ async function addBlob(blob, fname, prog={}){
   // Background Cloud Sync không chặn UI (đẩy ảnh bìa + file EPUB + metadata để mọi thiết bị đều có)
   (async () => {
     try{
-      if(info.cover && typeof cloudSaveCover === 'function') await cloudSaveCover(id, info.cover);
+      let uploadedCover = null;
+      if(info.cover && typeof cloudSaveCover === 'function') uploadedCover = await cloudSaveCover(id, info.cover);
       if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
-      const cloudMeta = cdnCover ? { ...meta, cover: cdnCover } : meta;
+      const finalCover = info.cover ? (uploadedCover ? (cdnCover || uploadedCover) : meta.cover) : (cdnCover || meta.cover);
+      const cloudMeta = { ...meta, cover: finalCover };
       if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(cloudMeta);
       if(typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)){
         const idx = cloudCatalog.findIndex(x => x.id === id);
-        const catItem = { ...meta, cover: cdnCover || meta.cover };
+        const catItem = { ...meta, cover: finalCover };
         if(idx >= 0) cloudCatalog[idx] = catItem;
         else cloudCatalog.push(catItem);
         if(typeof saveCloudCatalogCache === 'function') saveCloudCatalogCache();

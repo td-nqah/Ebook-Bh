@@ -277,7 +277,8 @@ async function precacheChapter(idx, session = bookSessionId){
     if(!f) return;
     const raw = await f.async('string');
     if(session !== bookSessionId || !R) return;
-    const body = prepareChapterBody(raw, { ...ch }, R.chapters[idx + 1], true);
+    const chCopy = { ...ch };
+    const body = prepareChapterBody(raw, chCopy, R.chapters[idx + 1], true);
     for(const im of body.querySelectorAll('img')){
       im.setAttribute('loading', 'lazy');
       im.setAttribute('decoding', 'async');
@@ -302,6 +303,9 @@ async function precacheChapter(idx, session = bookSessionId){
       const oldVal = chapterCache.get(oldestKey);
       oldVal?.imgUrls?.forEach(URL.revokeObjectURL);
       chapterCache.delete(oldestKey);
+    }
+    if(R.chapters[idx] === ch && chCopy.title && chCopy.title !== ch.title){
+      ch.title = chCopy.title;
     }
     chapterCache.set(idx, { html: body.innerHTML, imgUrls: chImgUrls });
   }catch(e){
@@ -510,8 +514,8 @@ function buildChapterItems(kw, limit = Infinity){
 
 function openDD(){
   if(!R || !R.chapters) return;
-  const kw = $('cq').value.trim().toLowerCase(), dd = $('dd');
-  const items = buildChapterItems(kw);
+  const dd = $('dd');
+  const items = buildChapterItems('');
 
   if(!items.length){
     dd.innerHTML = '<div class="none">Không có chương phù hợp</div>';
@@ -523,12 +527,8 @@ function openDD(){
   }
 
   dd.classList.remove('hidden');
-  if(!kw){
-    const cur = dd.querySelector('.cur');
-    if(cur) dd.scrollTop = Math.max(0, cur.offsetTop - (dd.clientHeight / 2) + (cur.offsetHeight / 2));
-  } else {
-    dd.scrollTop = 0;
-  }
+  const cur = dd.querySelector('.cur');
+  if(cur) dd.scrollTop = Math.max(0, cur.offsetTop - (dd.clientHeight / 2) + (cur.offsetHeight / 2));
 }
 function renderMenuChList(){
   const box = $('mChList');
@@ -550,14 +550,12 @@ $('sel').onclick=e=>{
   $('voiceList').classList.add('hidden');
 };
 $('cq').addEventListener('input',debounce(() => {
-  if(!$('menu').classList.contains('hidden')) renderMenuChList();
-  else openDD();
+  renderMenuChList();
 }, 120));
 $('cPaste').onclick=async()=>{
   try{
     $('cq').value=await navigator.clipboard.readText();
-    if(!$('menu').classList.contains('hidden')) renderMenuChList();
-    else openDD();
+    renderMenuChList();
   }catch(e){ toast('Không đọc được clipboard'); }
 };
 $('mChList')?.addEventListener('click', e => {
@@ -565,6 +563,8 @@ $('mChList')?.addEventListener('click', e => {
   $('cq').value = '';
   $('mChList').classList.add('hidden');
   $('menu').classList.add('hidden');
+  $('ffList')?.classList.add('hidden');
+  $('voiceList')?.classList.add('hidden');
   showChapter(+it.dataset.i);
 });
 $('mChList')?.addEventListener('keydown', e => {

@@ -45,10 +45,10 @@ function toast(msg, ms=2600){
 let spinEl;
 const busy = (on,txt='Đang xử lý...') => { spinEl?.remove(); if(on){ spinEl=document.createElement('div'); spinEl.className='spin'; spinEl.setAttribute('role','status'); spinEl.setAttribute('aria-live','assertive'); spinEl.textContent=txt; document.body.appendChild(spinEl);} };
 const fmtNum = n => (Number(n) || 0).toLocaleString('vi-VN');
-const fmtSize = b => { const n = Number(b) || 0; return n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; };
+const fmtSize = b => { const n = Number(b) || 0; if(n <= 0) return '0 MB'; return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; };
 function ago(t){
-  if(!t || !Number.isFinite(t)) return '';
-  const s=(Date.now()-t)/1000;
+  if(!t || !Number.isFinite(t)) return '—';
+  const s=Math.max(0,(Date.now()-t)/1000);
   if(s<60) return 'Vừa xong';
   if(s<3600) return Math.floor(s/60)+' phút trước';
   if(s<86400) return Math.floor(s/3600)+' giờ trước';
