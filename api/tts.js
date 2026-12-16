@@ -1,89 +1,105 @@
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
+const ALLOWED_VOICES = new Set([
+  'vi-VN-NamMinhNeural',
+  'vi-VN-HoaiMyNeural'
+]);
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,POST');
+  res.setHeader('Access-Control-Allow-Methods', 'OPTIONS,POST');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
-
-  let text = '';
-  let voice = 'vi-VN-NamMinhNeural';
-
-  if (req.method === 'POST') {
-    let body = req.body;
-    if (typeof body === 'string') {
-      try { body = JSON.parse(body); } catch (e) { body = {}; }
-    }
-    text = body?.text || '';
-    if (body?.voice) voice = body.voice;
-  } else {
-    text = req.query?.text || '';
-    if (req.query?.voice) voice = req.query.voice;
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  text = String(text || '').replace(/\s+/g, ' ').trim();
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch (e) { body = {}; }
+  }
+  let text = String(body?.text || '').replace(/\s+/g, ' ').trim();
+  const reqVoice = String(body?.voice || 'vi-VN-NamMinhNeural').trim();
+  const voice = ALLOWED_VOICES.has(reqVoice) ? reqVoice : 'vi-VN-NamMinhNeural';
+
   if (!text) {
     return res.status(400).json({ error: 'Text is required' });
   }
-
   if (text.length > 500) {
     text = text.slice(0, 500);
   }
 
+  let tts = null;
+  let settled = false;
+  let timeoutId = null;
+
+  const cleanup = () => {
+    clearTimeout(timeoutId);
+    try { tts?.close(); } catch (e) {}
+  };
+
+  res.on('close', () => {
+    if (!settled && !res.writableEnded) {
+      settled = true;
+      cleanup();
+    }
+  });
+
   try {
-    const tts = new MsEdgeTTS();
+    tts = new MsEdgeTTS();
     await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-
     const { audioStream } = tts.toStream(text);
-    const chunks = [];
-    let finished = false;
 
-    const timeoutId = setTimeout(() => {
-      if (!finished && !res.headersSent) {
-        finished = true;
-        try { tts.close(); } catch (e) {}
-        res.status(504).json({ error: 'TTS timeout' });
-      }
-    }, 15000);
+    const audioBuffer = await new Promise((resolve, reject) => {
+      const chunks = [];
+      let totalBytes = 0;
 
-    audioStream.on('data', chunk => {
-      chunks.push(chunk);
+      timeoutId = setTimeout(() => {
+        reject(new Error('TTS_TIMEOUT'));
+      }, 15000);
+
+      audioStream.on('data', chunk => {
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_AUDIO_BYTES) {
+          reject(new Error('TTS_TOO_LARGE'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+
+      audioStream.on('end', () => {
+        resolve(Buffer.concat(chunks));
+      });
+
+      audioStream.on('error', err => {
+        reject(err);
+      });
     });
 
-    audioStream.on('end', () => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeoutId);
-      try { tts.close(); } catch (e) {}
-      const audioBuffer = Buffer.concat(chunks);
-      if (!audioBuffer.length) {
-        if (!res.headersSent) res.status(502).json({ error: 'Empty audio from Edge TTS' });
-        return;
-      }
-      res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('Content-Length', audioBuffer.length);
-      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-      res.status(200).send ? res.status(200).send(audioBuffer) : res.end(audioBuffer);
-    });
+    if (settled) return;
+    settled = true;
+    cleanup();
 
-    audioStream.on('error', err => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeoutId);
-      try { tts.close(); } catch (e) {}
-      console.error('EdgeTTS stream error:', err);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'TTS stream error', details: err.message });
-      }
-    });
+    if (!audioBuffer.length) {
+      if (!res.headersSent) res.status(502).json({ error: 'Empty audio' });
+      return;
+    }
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Length', audioBuffer.length);
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
+    res.status(200).send ? res.status(200).send(audioBuffer) : res.end(audioBuffer);
   } catch (error) {
-    console.error('TTS handler error:', error);
+    if (settled) return;
+    settled = true;
+    cleanup();
+    console.error('TTS handler error:', error?.message || error);
     if (!res.headersSent) {
-      res.status(500).json({ error: 'TTS internal error', details: error.message });
+      const code = error?.message === 'TTS_TIMEOUT' ? 504 : 500;
+      res.status(code).json({ error: 'TTS service unavailable' });
     }
   }
 };

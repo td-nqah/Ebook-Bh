@@ -45,9 +45,30 @@ function resolvePath(base, rel) {
   return out.join('/');
 }
 
+function safeDecodeURI(p) {
+  try { return decodeURI(p); } catch (e) { return p; }
+}
+
 function zgetFile(zip, path) {
-  return zip.file(path) || zip.file(decodeURI(path)) ||
+  if (!path) return null;
+  const dec = safeDecodeURI(path);
+  return zip.file(path) || (dec !== path && zip.file(dec)) ||
     zip.file(new RegExp('^' + path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'))[0];
+}
+
+function decodeXmlEntities(s) {
+  return String(s || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => {
+      const cp = Number(n);
+      return cp > 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => {
+      const cp = parseInt(n, 16);
+      return cp > 0 && cp <= 0x10FFFF ? String.fromCodePoint(cp) : _;
+    });
 }
 
 // Regex XML parser siêu nhẹ, tương thích 100% mọi Web Worker (kể cả Safari cũ không có DOMParser)
@@ -121,7 +142,7 @@ self.onmessage = async (e) => {
           if (rawHref) {
             const [relPath, anchor] = rawHref.split('#');
             const k = resolvePath(navItem.href, relPath);
-            const t = cleanChapterTitle(a.text.replace(/\s+/g, ' '));
+            const t = cleanChapterTitle(decodeXmlEntities(a.text).replace(/\s+/g, ' '));
             if (t && k) {
               if (!titles[k]) titles[k] = t;
               tocItems.push({ href: k, anchor: anchor || '', title: t });
@@ -135,13 +156,16 @@ self.onmessage = async (e) => {
           const ncxXml = await zgetFile(zip, ncxItem.href).async('string');
           const navPoints = extractXmlTags(ncxXml, 'navPoint');
           for (const np of navPoints) {
+            if (/<(?:[a-zA-Z0-9_-]+:)?navPoint\b/i.test(np.inner)) {
+              throw new Error('NESTED_NCX_FALLBACK');
+            }
             const c = extractXmlTags(np.inner, 'content')[0];
             const t = extractXmlTags(np.inner, 'text')[0];
             if (c && t) {
               const rawSrc = c.attrs['src'] || '';
               const [relPath, anchor] = rawSrc.split('#');
               const k = resolvePath(ncxItem.href, relPath);
-              const title = cleanChapterTitle(t.text.replace(/\s+/g, ' '));
+              const title = cleanChapterTitle(decodeXmlEntities(t.text).replace(/\s+/g, ' '));
               if (title && k) {
                 if (!titles[k]) titles[k] = title;
                 tocItems.push({ href: k, anchor: anchor || '', title });
@@ -150,15 +174,28 @@ self.onmessage = async (e) => {
           }
         }
       }
-    } catch(err) {}
+    } catch(err) {
+      if (err && err.message === 'NESTED_NCX_FALLBACK') throw err;
+    }
+
+    const guideSkipHrefs = new Set();
+    for (const ref of extractXmlTags(opfXml, 'reference')) {
+      const rType = (ref.attrs['type'] || '').toLowerCase();
+      const rHref = (ref.attrs['href'] || '').split('#')[0];
+      if ((rType === 'cover' || rType === 'toc') && rHref) {
+        guideSkipHrefs.add(resolvePath(opfPath, rHref));
+      }
+    }
 
     // Bỏ qua trang bìa / mục lục ở đầu
     let startIdx = 0;
     while (startIdx < Math.min(8, spine.length - 1)) {
-      const h = (spine[startIdx]?.href || '').toLowerCase();
-      const t = (titles[spine[startIdx]?.href] || '').trim().toLowerCase();
-      if (/(^|\/)(cover|coverpage|titlepage|front[-_]?cover|bia|toc|muc[-_]?luc)\.(x?html?|xml)$/i.test(h) ||
-          /^(cover|bìa|trang bìa|ảnh bìa|title page|mục lục)$/i.test(t)) {
+      const rawH = spine[startIdx]?.href || '';
+      const h = rawH.toLowerCase();
+      const t = (titles[rawH] || '').trim().toLowerCase();
+      if (guideSkipHrefs.has(rawH) ||
+          /(^|\/)(cover|coverpage|titlepage|front[-_]?cover|bia|toc|muc[-_]?luc|dtv-ebook|gioi-thieu|thong-tin|intro|about|preface|foreword|publisher)\.(x?html?|xml)$/i.test(h) ||
+          /^(cover|bìa|trang bìa|ảnh bìa|title page|mục lục|giới thiệu|thông tin)$/i.test(t)) {
         startIdx++;
       } else {
         break;
@@ -203,16 +240,19 @@ self.onmessage = async (e) => {
 
     // Tiêu đề sách (giải mã XML entities đồng nhất với DOMParser)
     const titleTags = extractXmlTags(opfXml, 'title');
-    const title = (titleTags[0]?.text || '')
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-      .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-      .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCharCode(parseInt(n, 16)))
-      .trim();
+    const title = decodeXmlEntities(titleTags[0]?.text || '').trim();
 
     // Trích xuất bìa cover (hỗ trợ cả ảnh trực tiếp và trang XHTML đầu sách)
     let coverBuf = null;
+    let coverType = 'image/jpeg';
+    const inferMime = (href, fallback) => {
+      if (fallback && /^image\//i.test(fallback)) return fallback;
+      if (/\.png$/i.test(href)) return 'image/png';
+      if (/\.webp$/i.test(href)) return 'image/webp';
+      if (/\.gif$/i.test(href)) return 'image/gif';
+      if (/\.svg$/i.test(href)) return 'image/svg+xml';
+      return 'image/jpeg';
+    };
     const metaTags = extractXmlTags(opfXml, 'meta');
     const cm = metaTags.find(m => m.attrs['name'] === 'cover');
     const cmVal = cm?.attrs['content'] || '';
@@ -222,7 +262,10 @@ self.onmessage = async (e) => {
 
     if (cItem && /image/i.test(cItem.type)) {
       const covFile = zgetFile(zip, cItem.href);
-      if (covFile) coverBuf = await covFile.async('arraybuffer');
+      if (covFile) {
+        coverBuf = await covFile.async('arraybuffer');
+        coverType = inferMime(cItem.href, cItem.type);
+      }
     } else if (cItem && /html|xml/i.test(cItem.type)) {
       const htmlFile = zgetFile(zip, cItem.href);
       if (htmlFile) {
@@ -230,8 +273,12 @@ self.onmessage = async (e) => {
         const imgTag = extractXmlTags(htmlStr, 'img')[0] || extractXmlTags(htmlStr, 'image')[0];
         const src = imgTag?.attrs['src'] || imgTag?.attrs['xlink:href'] || imgTag?.attrs['href'];
         if (src) {
-          const covFile = zgetFile(zip, resolvePath(cItem.href, src));
-          if (covFile) coverBuf = await covFile.async('arraybuffer');
+          const covPath = resolvePath(cItem.href, src);
+          const covFile = zgetFile(zip, covPath);
+          if (covFile) {
+            coverBuf = await covFile.async('arraybuffer');
+            coverType = inferMime(covPath);
+          }
         }
       }
     }
@@ -242,16 +289,20 @@ self.onmessage = async (e) => {
         const imgTag = extractXmlTags(htmlStr, 'img')[0] || extractXmlTags(htmlStr, 'image')[0];
         const src = imgTag?.attrs['src'] || imgTag?.attrs['xlink:href'] || imgTag?.attrs['href'];
         if (src) {
-          const covFile = zgetFile(zip, resolvePath(spine[0].href, src));
-          if (covFile) coverBuf = await covFile.async('arraybuffer');
+          const covPath = resolvePath(spine[0].href, src);
+          const covFile = zgetFile(zip, covPath);
+          if (covFile) {
+            coverBuf = await covFile.async('arraybuffer');
+            coverType = inferMime(covPath);
+          }
         }
       }
     }
 
     if (coverBuf) {
-      self.postMessage({ reqId, success: true, result: { title, chapters: chapterList, coverBuffer: coverBuf } }, [coverBuf]);
+      self.postMessage({ reqId, success: true, result: { title, chapters: chapterList, coverBuffer: coverBuf, coverType } }, [coverBuf]);
     } else {
-      self.postMessage({ reqId, success: true, result: { title, chapters: chapterList, coverBuffer: null } });
+      self.postMessage({ reqId, success: true, result: { title, chapters: chapterList, coverBuffer: null, coverType: null } });
     }
   } catch (err) {
     self.postMessage({ reqId, success: false, error: err.message });

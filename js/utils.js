@@ -26,7 +26,12 @@ const P = {
   eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   bookshelf:'<rect x="2" y="5" width="4.5" height="16" rx="0.5"/><rect x="6.5" y="2" width="5" height="19" rx="0.5"/><rect x="11.5" y="9" width="6" height="12" rx="0.5"/><rect x="17.5" y="3" width="4.5" height="18" rx="0.5"/><path d="M2 16h4.5M6.5 6h5M6.5 17h5M13.5 12h2v2h-2zM17.5 15h4.5M17.5 18h4.5"/>',
 };
-const ic = (n,s) => `<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${P[n]}</svg>`;
+const EBH_CLIENT_ID = (typeof crypto !== 'undefined' && crypto.randomUUID)
+  ? crypto.randomUUID()
+  : (Date.now().toString(36) + Math.random().toString(36).slice(2));
+const COMPLETED_TITLE_RE = /(?:^|[\[\(\s\-_])(?:full|hoàn|trọn bộ|toàn tập)(?=$|[\]\)\s\-_])/iu;
+
+const ic = (n,s) => `<svg class="i" viewBox="0 0 24 24"${s?` style="width:${s}px;height:${s}px"`:''}>${P[n] || ''}</svg>`;
 document.querySelectorAll('[data-i]').forEach(e => {
   e.outerHTML = ic(e.dataset.i);
 });
@@ -34,23 +39,24 @@ const $ = id => document.getElementById(id);
 
 /* ============ Tiện ích ============ */
 function toast(msg, ms=2600){
-  const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t);
+  const t = document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.setAttribute('aria-live','polite'); t.textContent=msg; document.body.appendChild(t);
   setTimeout(()=>t.remove(), ms);
 }
 let spinEl;
-const busy = (on,txt='Đang xử lý...') => { spinEl?.remove(); if(on){ spinEl=document.createElement('div'); spinEl.className='spin'; spinEl.textContent=txt; document.body.appendChild(spinEl);} };
-const fmtNum = n => n.toLocaleString('vi-VN');
-const fmtSize = b => (b/1048576).toFixed(1)+' MB';
+const busy = (on,txt='Đang xử lý...') => { spinEl?.remove(); if(on){ spinEl=document.createElement('div'); spinEl.className='spin'; spinEl.setAttribute('role','status'); spinEl.setAttribute('aria-live','assertive'); spinEl.textContent=txt; document.body.appendChild(spinEl);} };
+const fmtNum = n => (Number(n) || 0).toLocaleString('vi-VN');
+const fmtSize = b => { const n = Number(b) || 0; return n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; };
 function ago(t){
+  if(!t || !Number.isFinite(t)) return '';
   const s=(Date.now()-t)/1000;
   if(s<60) return 'Vừa xong';
   if(s<3600) return Math.floor(s/60)+' phút trước';
   if(s<86400) return Math.floor(s/3600)+' giờ trước';
   return Math.floor(s/86400)+' ngày trước';
 }
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const canonicalBookKey = name => String(name || '').normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
-const debounce = (f,ms) => { let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>f(...a),ms); }; };
+const debounce = (f,ms) => { let t; const fn = (...a)=>{ clearTimeout(t); t=setTimeout(()=>f(...a),ms); }; fn.cancel = () => clearTimeout(t); return fn; };
 
 function cleanChapterTitle(t){
   if(!t) return '';

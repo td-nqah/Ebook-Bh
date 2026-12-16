@@ -80,7 +80,8 @@ async function recoverBookCover(id){
       const storable = await toStorableCover(info.cover);
       if(storable){
         b.cover = storable;
-        coverRefs[id] = storable;
+        delete coverUrls[id];
+        delete coverRefs[id];
         dirty = true;
         if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(id, storable);
         if(typeof cloudSaveCover === 'function') cloudSaveCover(id, info.cover).catch(()=>{});
@@ -110,7 +111,8 @@ async function backfillMissingCovers(){
         if(isValidCover(localCov)){
           const storable = await toStorableCover(localCov);
           b.cover = storable || localCov;
-          coverRefs[b.id] = b.cover;
+          delete coverUrls[b.id];
+          delete coverRefs[b.id];
           if(storable && storable !== localCov && typeof idbPutCoverLocal === 'function'){
             idbPutCoverLocal(b.id, storable).catch(()=>{});
           }
@@ -127,7 +129,8 @@ async function backfillMissingCovers(){
       if(info.cover){
         const storable = await toStorableCover(info.cover);
         b.cover = storable || info.cover;
-        coverRefs[b.id] = b.cover;
+        delete coverUrls[b.id];
+        delete coverRefs[b.id];
         dirty = true;
         if(typeof idbPutCoverLocal === 'function') await idbPutCoverLocal(b.id, b.cover);
       }
@@ -153,10 +156,14 @@ function sortBooks(list){
   });
 }
 
+let refreshSeq = 0;
 async function refresh(){
+  const seq = ++refreshSeq;
   const fileKeys = typeof dbGetFileKeys === 'function' ? await dbGetFileKeys() : [];
+  if(seq !== refreshSeq) return;
   downloadedIds = new Set(fileKeys);
   const all = await dbAll();
+  if(seq !== refreshSeq) return;
   const valid = [];
   for(const b of all){
     if(!b || !b.id || b.deleted || b.isSettings || (typeof SETTINGS_ID !== 'undefined' && b.id === SETTINGS_ID)) continue;
@@ -213,6 +220,25 @@ function updateSelBar(visibleArr){
   $('selAll').textContent = allSel ? 'Bỏ chọn' : 'Chọn tất cả';
 }
 
+let localQuotaInfo = null;
+let localQuotaFetching = false;
+function fetchLocalQuota(){
+  if(localQuotaFetching || !navigator.storage?.estimate) return;
+  localQuotaFetching = true;
+  navigator.storage.estimate().then(est => {
+    localQuotaInfo = est;
+    if(tab === 'settings') renderLib();
+  }).catch(() => {}).finally(() => { localQuotaFetching = false; });
+}
+
+function sanitizeCoverUrl(u){
+  if(typeof u !== 'string') return '';
+  if(/^blob:/i.test(u)) return u;
+  if(/^data:image\/(jpeg|png|webp|gif);base64,/i.test(u)) return u;
+  if(/^https?:\/\//i.test(u)) return u;
+  return '';
+}
+
 function renderLib(){
   const list=$('list');
   const totalBooks = books.length;
@@ -222,6 +248,7 @@ function renderLib(){
   if(tab==='settings'){
     if(selectMode) exitSelectMode();
     updateSelBar([]);
+    fetchLocalQuota();
     const st = typeof cloudStorageStats !== 'undefined' ? cloudStorageStats : null;
     const isScan = typeof scanningStorage !== 'undefined' && scanningStorage;
     const limit = st?.limitBytes || (1024 * 1024 * 1024);
@@ -252,7 +279,7 @@ function renderLib(){
         <div class="set-head">
           <div>
             <div class="set-title">Bộ nhớ Offline trên máy</div>
-            <div class="set-sub">${offlineBooks.length} / ${books.length} cuốn đã lưu offline trên máy này</div>
+            <div class="set-sub">${offlineBooks.length} / ${books.length} cuốn đã lưu offline trên máy này${localQuotaInfo && typeof localQuotaInfo.usage === 'number' ? ` · Tổng trình duyệt: ${fmtSize(localQuotaInfo.usage)}` : ''}</div>
           </div>
           <span class="set-title">${fmtSize(localBytes)}</span>
         </div>
@@ -260,8 +287,8 @@ function renderLib(){
     return;
   }
 
-  const kw=$('q').value.trim().toLowerCase();
-  const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
+  const kw=$('q').value.normalize('NFC').trim().toLowerCase();
+  const arr=books.filter(b=>(b.name||'').normalize('NFC').toLowerCase().includes(kw));
 
   if(!arr.length){
     if(selectMode && !books.length) exitSelectMode();
@@ -272,7 +299,7 @@ function renderLib(){
   const activeArr = kw ? arr : arr.filter(b => !b.archived);
   const archivedArr = kw ? [] : arr.filter(b => b.archived);
   const renderShelfCard = b => {
-    if(coverRefs[b.id] !== b.cover){
+    if(coverRefs[b.id] !== b.cover || !coverUrls[b.id]){
       const oldUrl = coverUrls[b.id];
       if(oldUrl?.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
       delete coverUrls[b.id];
@@ -283,16 +310,17 @@ function renderLib(){
     }
     const name = b.name || 'Không tên';
     const ch = b.chapter || 0;
-    const cv = coverUrls[b.id] ?
-      `<img class="lazy-cov" data-bid="${b.id}" data-src="${coverUrls[b.id]}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
+    const safeSrc = sanitizeCoverUrl(coverUrls[b.id]);
+    const cv = safeSrc ?
+      `<img class="lazy-cov" data-bid="${esc(b.id)}" data-src="${esc(safeSrc)}" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="">`
       : esc([...name][0]?.toUpperCase()||'?');
     const pct = b.total ? Math.round((ch+1)/b.total*100) : 0;
-    const isDone = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
+    const isDone = COMPLETED_TITLE_RE.test(name);
     const isSel = selectMode && selectedIds.has(b.id);
     const chk = selectMode ? `<div class="chk">${isSel?ic('check'):''}</div>` : '';
     const isPinned = !!b.pinned;
     const pinTag = isPinned ? `<span class="pin-tag" title="Đã ghim">${ic('pinFill', 12)}</span>` : '';
-    return `<div class="book${isSel?' selected':''}" data-id="${b.id}">
+    return `<div class="book${isSel?' selected':''}" data-id="${esc(b.id)}" tabindex="0" role="button">
       ${chk}
       <div class="cover">${cv}</div>
       <div class="binfo">
@@ -451,8 +479,8 @@ $('selModeBtn').onclick = () => {
 };
 $('selCancel').onclick = () => { exitSelectMode(); renderLib(); };
 $('selAll').onclick = () => {
-  const kw=$('q').value.trim().toLowerCase();
-  const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
+  const kw=$('q').value.normalize('NFC').trim().toLowerCase();
+  const arr=books.filter(b=>(b.name||'').normalize('NFC').toLowerCase().includes(kw));
   const allSel = arr.length>0 && arr.every(b=>selectedIds.has(b.id));
   if(allSel) arr.forEach(b=>selectedIds.delete(b.id));
   else arr.forEach(b=>selectedIds.add(b.id));
@@ -463,16 +491,26 @@ $('selDel').onclick = async () => {
   if(!ids.length) return;
   if(!confirm(`Xóa ${ids.length} sách đã chọn trên tất cả thiết bị?`)) return;
   busy(true, `Đang xóa ${ids.length} sách...`);
-  for(const id of ids){
-    await dbDel(id);
-    if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
-    delete coverUrls[id];
+  try{
+    for(const id of ids){
+      await dbDel(id);
+      if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
+      delete coverUrls[id];
+    }
+    exitSelectMode();
+    toast(`Đã xóa ${ids.length} sách`, 2000);
+  }finally{
+    busy(false);
   }
-  exitSelectMode();
-  busy(false);
-  toast(`Đã xóa ${ids.length} sách`, 2000);
   await refresh();
 };
+$('list').addEventListener('keydown', e => {
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const card = e.target.closest('.book');
+  if(!card || e.target.closest('button')) return;
+  e.preventDefault();
+  card.click();
+});
 const searchField = $('q').closest('.field');
 function openSearch(){
   if(!searchField) return;
@@ -504,14 +542,20 @@ if(searchField){
     }
   });
 }
-$('q').addEventListener('input', renderLib);
+$('q').addEventListener('input', debounce(renderLib, 120));
 $('qPaste').onclick = async e => {
   e.stopPropagation();
   openSearch();
   try{ $('q').value=await navigator.clipboard.readText(); renderLib(); }catch(err){ toast('Không đọc được clipboard'); }
 };
 document.querySelectorAll('[data-tab]').forEach(t=>t.onclick=()=>{
-  tab=t.dataset.tab; document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===t)); renderLib();
+  tab=t.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach(x=>{
+    const on = x===t;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  renderLib();
 });
 
 // Tạo UUID cố định theo tên + dung lượng để tránh trùng lặp giữa các thiết bị
@@ -526,7 +570,16 @@ async function deterministicBookId(name, size){
     const h = [...b.slice(0,16)].map(x=>x.toString(16).padStart(2,'0')).join('');
     return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20,32)}`;
   }
-  return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random());
+  let h1 = 0x811c9dc5, h2 = 0x9e3779b9, h3 = 0x85ebca6b, h4 = 0xc2b2ae35;
+  for(let i = 0; i < raw.length; i++){
+    const c = raw.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+    h3 = Math.imul(h3 ^ (c << 3), 0xc2b2ae35) >>> 0;
+    h4 = Math.imul(h4 ^ (c ^ 0x5a), 0x27d4eb2f) >>> 0;
+  }
+  const hex = [h1, h2, h3, h4].map(n => n.toString(16).padStart(8, '0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-4${hex.slice(13,16)}-8${hex.slice(17,20)}-${hex.slice(20,32)}`;
 }
 
 // Thêm sách
@@ -546,7 +599,7 @@ async function addBlob(blob, fname, prog={}){
     : null;
   const id = existing?.id || cloudExisting?.id || await deterministicBookId(name, blob.size);
   const total = info.chapters.length;
-  const isFullKw = /(?:^|[\[( -_])(full|hoàn|trọn bộ|toàn tập)(?:$|[\]) -_])/i.test(name);
+  const isFullKw = COMPLETED_TITLE_RE.test(name);
   const now = Date.now();
   const cdnCover = typeof getCloudCoverUrl === 'function' ? getCloudCoverUrl(id, now) : null;
   const storableCover = info.cover ? await toStorableCover(info.cover) : null;
@@ -578,13 +631,17 @@ async function addBlob(blob, fname, prog={}){
     await idbPutTocLocal(id, info.chapters);
   }
   await idbPutMetaLocal(meta);
+  if(coverUrls[id]?.startsWith('blob:')) URL.revokeObjectURL(coverUrls[id]);
+  delete coverUrls[id];
+  delete coverRefs[id];
 
   // Background Cloud Sync không chặn UI (đẩy ảnh bìa + file EPUB + metadata để mọi thiết bị đều có)
   (async () => {
     try{
       if(info.cover && typeof cloudSaveCover === 'function') await cloudSaveCover(id, info.cover);
       if(typeof cloudSaveFile === 'function') await cloudSaveFile(id, blob);
-      if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(meta);
+      const cloudMeta = cdnCover ? { ...meta, cover: cdnCover } : meta;
+      if(typeof cloudSaveMeta === 'function') await cloudSaveMeta(cloudMeta);
       if(typeof cloudCatalog !== 'undefined' && Array.isArray(cloudCatalog)){
         const idx = cloudCatalog.findIndex(x => x.id === id);
         const catItem = { ...meta, cover: cdnCover || meta.cover };

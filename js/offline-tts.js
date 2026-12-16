@@ -92,7 +92,10 @@
     try{
       const keys = await idbKeys();
       downloadedSet.clear();
-      keys.forEach(k => downloadedSet.add(k));
+      for(const k of keys){
+        if(MODELS[k]) downloadedSet.add(k);
+        else idbDel(k).catch(() => {});
+      }
     }catch(e){}
     return downloadedSet;
   }
@@ -227,7 +230,85 @@
     return new Blob([buf], { type: 'audio/wav' });
   }
 
-  async function phonemize(text, espeakVoice){
+  let phWorker = null;
+  let phWorkerUrl = null;
+  let phWorkerCalls = 0;
+  let phWorkerTimer = null;
+  let phReqSeq = 0;
+  const phPending = new Map();
+
+  function terminatePhWorker(){
+    clearTimeout(phWorkerTimer);
+    phWorkerTimer = null;
+    if(phWorker){
+      try{ phWorker.terminate(); }catch(e){}
+      phWorker = null;
+    }
+    if(phWorkerUrl){
+      try{ URL.revokeObjectURL(phWorkerUrl); }catch(e){}
+      phWorkerUrl = null;
+    }
+    phWorkerCalls = 0;
+    for(const cb of phPending.values()){
+      try{ cb.rej(new Error('Phonemizer worker terminated')); }catch(e){}
+    }
+    phPending.clear();
+  }
+
+  function ensurePhWorker(){
+    if(phWorker) return phWorker;
+    if(typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
+    const code = `
+      const PIPER_BASE = ${JSON.stringify(PIPER_BASE)};
+      let loaded = false;
+      self.onmessage = async (e) => {
+        const { reqId, text, espeakVoice } = e.data;
+        try {
+          if (!loaded) {
+            importScripts(PIPER_BASE + '.js');
+            loaded = true;
+          }
+          let resolved = false;
+          const mod = await self.createPiperPhonemize({
+            print: (line) => {
+              if (resolved) return;
+              try {
+                const parsed = JSON.parse(line);
+                if (parsed && parsed.phoneme_ids) {
+                  resolved = true;
+                  self.postMessage({ reqId, ok: true, ids: parsed.phoneme_ids });
+                }
+              } catch (err) {}
+            },
+            printErr: () => {},
+            locateFile: (f) => {
+              if (f.endsWith('.wasm')) return PIPER_BASE + '.wasm';
+              if (f.endsWith('.data')) return PIPER_BASE + '.data';
+              return f;
+            }
+          });
+          mod.callMain(['-l', espeakVoice || 'vi', '--input', JSON.stringify([{ text: String(text || '').trim() }]), '--espeak_data', '/espeak-ng-data']);
+          if (!resolved) self.postMessage({ reqId, ok: false, error: 'Không tách được âm vị tiếng Việt' });
+        } catch (err) {
+          self.postMessage({ reqId, ok: false, error: err && err.message ? err.message : 'Worker phonemize error' });
+        }
+      };
+    `;
+    phWorkerUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+    phWorker = new Worker(phWorkerUrl);
+    phWorker.onmessage = (e) => {
+      const { reqId, ok, ids, error } = e.data || {};
+      const cb = phPending.get(reqId);
+      if(!cb) return;
+      phPending.delete(reqId);
+      if(ok) cb.res(ids);
+      else cb.rej(new Error(error || 'Phonemize error'));
+    };
+    phWorker.onerror = () => terminatePhWorker();
+    return phWorker;
+  }
+
+  async function phonemizeMainThread(text, espeakVoice){
     const inputJson = JSON.stringify([{ text: text.trim() }]);
     return new Promise(async (resolve, reject) => {
       try{
@@ -260,10 +341,36 @@
     });
   }
 
-  async function _synthesizeImpl(id, text){
+  async function phonemize(text, espeakVoice){
+    try{
+      const w = ensurePhWorker();
+      if(w){
+        clearTimeout(phWorkerTimer);
+        const reqId = ++phReqSeq;
+        const ids = await new Promise((res, rej) => {
+          phPending.set(reqId, { res, rej });
+          w.postMessage({ reqId, text, espeakVoice });
+        });
+        phWorkerCalls++;
+        if(phWorkerCalls >= 12){
+          terminatePhWorker();
+        }else{
+          phWorkerTimer = setTimeout(terminatePhWorker, 60000);
+        }
+        return ids;
+      }
+    }catch(e){
+      terminatePhWorker();
+    }
+    return phonemizeMainThread(text, espeakVoice);
+  }
+
+  async function _synthesizeImpl(id, text, signal){
+    if(signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const m = MODELS[id];
     if(!m) throw new Error('Model không hợp lệ');
     await ensureRuntimeLoaded();
+    if(signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
     if(sessionCache.id !== id || !sessionCache.session){
       const rec = await idbGet(id);
@@ -271,12 +378,14 @@
       if(sessionCache.session){
         try{ await sessionCache.session.release?.(); }catch(e){}
       }
-      const session = await window.ort.InferenceSession.create(rec.onnx.slice(0));
+      const session = await window.ort.InferenceSession.create(new Uint8Array(rec.onnx));
       sessionCache = { id, session, config: rec.config };
     }
+    if(signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
     const { session, config } = sessionCache;
     const phonemeIds = await phonemize(text, config.espeak?.voice || 'vi');
+    if(signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if(!phonemeIds || !phonemeIds.length) throw new Error('Chuỗi âm vị rỗng');
 
     const ort = window.ort;
@@ -299,17 +408,19 @@
     return encodeWav(audioData, sr);
   }
 
-  function synthesize(id, text){
-    const p = synthQueue.then(() => _synthesizeImpl(id, text));
+  function synthesize(id, text, signal){
+    if(signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+    const p = synthQueue.then(() => _synthesizeImpl(id, text, signal));
     synthQueue = p.catch(() => {});
     return p;
   }
 
-  refreshDownloaded();
+  const readyPromise = refreshDownloaded();
 
   window.OfflineTTS = {
     MODELS,
     RUNTIME_URLS,
+    ready: readyPromise,
     refreshDownloaded,
     hasModel: (id) => downloadedSet.has(id),
     isDownloading: (id) => downloadingSet.has(id),

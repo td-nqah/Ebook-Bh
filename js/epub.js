@@ -48,18 +48,18 @@ const dbPutMeta = m => {
   if(typeof cloudSaveMeta === 'function') p.then(()=>cloudSaveMeta(m)).catch(()=>{});
   return p;
 };
-const dbSaveProgress = async (id, chapter, scroll) => {
+const dbSaveProgress = async (id, chapter, scroll, now = Date.now(), clientId = '') => {
   const meta = await idb('books', 'readonly', s => s.get(id));
   if(!meta) return;
-  const now = Date.now();
   meta.chapter = chapter;
   meta.scroll = scroll;
   meta.opened = now;
   meta.progressUpdatedAt = now;
   meta.updatedAt = now;
+  if(clientId) meta.lastClientId = clientId;
   await idbPutMetaLocal(meta);
   if(typeof cloudSaveProgress === 'function'){
-    cloudSaveProgress(id, chapter, scroll, now).catch(()=>{});
+    cloudSaveProgress(id, chapter, scroll, now, clientId).catch(()=>{});
   }
 };
 const dbGetFile = id => idb('files','readonly',s=>s.get(id));
@@ -74,21 +74,20 @@ const dbDel = async id => {
   if(typeof cloudDeleteBook === 'function') await cloudDeleteBook(id);
 };
 
-/* ============ JSZip: tải CDN, cache vào localStorage để chạy offline ============ */
+/* ============ JSZip: tải CDN qua thẻ <script> (SW cache cho offline) ============ */
 const JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 let zipReady;
 function loadJSZip(){
   if(window.JSZip) return Promise.resolve();
-  return zipReady ||= (async()=>{
-    try{
-      const cached = localStorage.getItem('jszip-src');
-      if(cached){ (0,eval)(cached); if(window.JSZip) return; }
-    }catch(e){}
-    const txt = await (await fetch(JSZIP_URL)).text();
-    (0,eval)(txt);
-    try{ localStorage.setItem('jszip-src', txt); }catch(e){}
-    if(!window.JSZip) throw new Error('Không tải được JSZip');
-  })().catch(e=>{ zipReady=null; throw new Error('Cần mạng ở lần đầu để tải JSZip'); });
+  try{ localStorage.removeItem('jszip-src'); }catch(e){}
+  return zipReady ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = JSZIP_URL;
+    s.crossOrigin = 'anonymous';
+    s.onload = () => window.JSZip ? res() : rej(new Error('Không tải được JSZip'));
+    s.onerror = () => rej(new Error('Cần mạng ở lần đầu để tải JSZip'));
+    document.head.appendChild(s);
+  }).catch(e => { zipReady = null; throw e; });
 }
 
 /* ============ Parse EPUB: container.xml → OPF → spine → TOC ============ */
@@ -106,8 +105,15 @@ function resolve(base, rel){
   for(const p of parts.split('/')){ if(p==='..') out.pop(); else if(p&&p!=='.') out.push(p); }
   return out.join('/');
 }
-const zget = (zip,path) => zip.file(path) || zip.file(decodeURI(path)) ||
-  zip.file(new RegExp('^'+path.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$','i'))[0];
+function safeDecodeURI(p){
+  try{ return decodeURI(p); }catch(e){ return p; }
+}
+const zget = (zip,path) => {
+  if(!path) return null;
+  const dec = safeDecodeURI(path);
+  return zip.file(path) || (dec !== path && zip.file(dec)) ||
+    zip.file(new RegExp('^'+path.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$','i'))[0];
+};
 
 async function parseEpub(zip){
   const cont = zget(zip,'META-INF/container.xml');
@@ -286,7 +292,14 @@ function initEpubWorker(){
         else cb.rej(new Error(error));
       }
     };
-    epubWorker.onerror = () => { epubWorker = null; };
+    epubWorker.onerror = (err) => {
+      for (const cb of workerCallbacks.values()) {
+        try { cb.rej(new Error(err?.message || 'Worker error')); } catch (e) {}
+      }
+      workerCallbacks.clear();
+      try { epubWorker.terminate(); } catch (e) {}
+      epubWorker = null;
+    };
   }catch(e){
     epubWorker = null;
   }
@@ -313,7 +326,7 @@ async function parseEpubFast(blob, zipInstance){
       const data = await resPromise;
       let cover = null;
       if(data.coverBuffer){
-        cover = new Blob([data.coverBuffer], { type: 'image/jpeg' });
+        cover = new Blob([data.coverBuffer], { type: data.coverType || 'image/jpeg' });
       }
       return { chapters: data.chapters, title: data.title, cover };
     }catch(e){}

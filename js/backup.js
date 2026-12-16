@@ -28,7 +28,10 @@ async function outFile(blob, name) {
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
+const stamp = () => {
+  const d = new Date();
+  return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+};
 const progOf = b => ({ name: b.name, size: b.size, added: b.added, opened: b.opened, chapter: b.chapter, scroll: b.scroll, total: b.total, completed: b.completed, pinned: b.pinned, archived: b.archived });
 
 // Sao lưu nhẹ: chỉ tiến độ đọc (JSON)
@@ -62,7 +65,17 @@ async function exportAll() {
 
 // Khôi phục từ .json (chỉ tiến độ, khớp theo tên + dung lượng) hoặc .zip (cả sách)
 async function applyProg(b, p) {
-  Object.assign(b, { chapter: Math.max(0, Math.min(p.chapter || 0, Math.max(0, (b.total || 1) - 1))), scroll: p.scroll || 0, opened: p.opened, completed: p.completed, pinned: p.pinned, archived: !!p.archived });
+  const now = Date.now();
+  Object.assign(b, {
+    chapter: Math.max(0, Math.min(p.chapter || 0, Math.max(0, (b.total || 1) - 1))),
+    scroll: p.scroll || 0,
+    opened: p.opened ?? b.opened,
+    completed: p.completed ?? b.completed,
+    pinned: p.pinned ?? b.pinned,
+    archived: p.archived !== undefined ? !!p.archived : !!b.archived,
+    progressUpdatedAt: now,
+    updatedAt: now
+  });
   await dbPutMeta(b);
 }
 async function restoreFile(file) {
@@ -73,9 +86,11 @@ async function restoreFile(file) {
     if (/\.json$/i.test(file.name)) meta = JSON.parse(await file.text());
     else {
       await loadJSZip(); zip = await JSZip.loadAsync(file);
-      meta = JSON.parse(await zip.file('meta.json').async('string'));
+      const mf = zip.file('meta.json');
+      if (!mf) throw new Error('Không tìm thấy meta.json trong file sao lưu');
+      meta = JSON.parse(await mf.async('string'));
     }
-    if (meta.app !== 'EBH' && meta.app !== 'EbookByHeu' || !Array.isArray(meta.books)) throw new Error('Không phải file sao lưu của EbookByHeu');
+    if (!meta || (meta.app !== 'EBH' && meta.app !== 'EbookByHeu') || !Array.isArray(meta.books)) throw new Error('Không phải file sao lưu của EbookByHeu');
     for (let i = 0; i < meta.books.length; i++) {
       const p = meta.books[i], pKey = canonicalBookKey(p.name);
       const cur = books.find(b => canonicalBookKey(b.name) === pKey);
@@ -109,7 +124,7 @@ menuEl.innerHTML = `
   <button data-a="install">${ic('home', 15)}<span>Cài PWA</span></button>
   <button data-a="reload">${ic('reload', 15)}<span>Tải lại trang</span></button>
   <button data-a="restore">${ic('filePlus', 15)}<span>Khôi phục từ file</span></button>
-  <button data-a="prog">${ic('download', 15)}<span>Sao lưu tiến độ (.js)</span></button>
+  <button data-a="prog">${ic('download', 15)}<span>Sao lưu tiến độ (.json)</span></button>
   <button data-a="all">${ic('archive', 15)}<span>Sao lưu cả sách (.zip)</span></button>
   <button data-a="tabs">${ic('eye', 15)}<span>Ẩn thanh tab</span></button>
   <input type="file" id="restoreFile" accept=".json,.zip,application/json,application/zip" hidden>`;

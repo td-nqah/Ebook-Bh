@@ -191,18 +191,55 @@ async function cloudGetFile(id){
   }
 }
 
-// Lưu tiến độ đọc riêng biệt (KHÔNG upload EPUB, KHÔNG upload bìa)
-async function cloudSaveProgress(id, chapter, scroll, progressUpdatedAt){
-  if(!sb || !id || id === SETTINGS_ID) return;
-  try{
-    const { data: cur } = await sb.from('books').select('data').eq('id', id).single();
-    if(cur?.data && !cur.data.deleted){
-      const data = { ...cur.data, chapter, scroll, progressUpdatedAt, opened: progressUpdatedAt, updatedAt: progressUpdatedAt };
-      await sb.from('books').upsert({ id, data, updated_at: progressUpdatedAt });
-    }
-  }catch(e){
-    console.warn('Supabase save progress error:', e);
+async function listAllStorageFiles(prefix) {
+  if (!sb) return [];
+  const all = [];
+  let offset = 0;
+  const limit = 1000;
+  while (true) {
+    const { data, error } = await sb.storage.from('epubs').list(prefix, { limit, offset });
+    if (error) throw error;
+    const batch = data || [];
+    all.push(...batch);
+    if (batch.length < limit) break;
+    offset += limit;
   }
+  return all;
+}
+
+const progressSaveQueues = new Map();
+
+// Lưu tiến độ đọc riêng biệt (KHÔNG upload EPUB, KHÔNG upload bìa)
+async function cloudSaveProgress(id, chapter, scroll, progressUpdatedAt, clientId = ''){
+  if(!sb || !id || id === SETTINGS_ID) return;
+  const prev = progressSaveQueues.get(id) || Promise.resolve();
+  const next = prev.catch(() => {}).then(async () => {
+    try{
+      const { data: cur } = await sb.from('books').select('data').eq('id', id).single();
+      if(cur?.data && !cur.data.deleted){
+        const remoteTs = cur.data.progressUpdatedAt || cur.data.updatedAt || 0;
+        if(remoteTs > progressUpdatedAt) return;
+        const data = {
+          ...cur.data,
+          chapter,
+          scroll,
+          progressUpdatedAt,
+          opened: progressUpdatedAt,
+          updatedAt: progressUpdatedAt,
+          ...(clientId ? { lastClientId: clientId } : {})
+        };
+        const { error } = await sb.from('books').upsert({ id, data, updated_at: progressUpdatedAt });
+        if(error) console.warn('Supabase save progress upsert error:', error);
+      }
+    }catch(e){
+      console.warn('Supabase save progress error:', e);
+    }
+  });
+  progressSaveQueues.set(id, next);
+  next.finally(() => {
+    if(progressSaveQueues.get(id) === next) progressSaveQueues.delete(id);
+  });
+  return next;
 }
 
 /* ============ Đồng bộ cài đặt giao diện & đọc truyện giữa mọi thiết bị ============ */
@@ -272,6 +309,10 @@ async function migrateLocalBookId(oldId, newId, mergedMeta){
     try{
       const tocData = await dbGetToc(oldId);
       if(tocData) await idbPutTocLocal(newId, tocData);
+    }catch(e){}
+    try{
+      const covData = await dbGetCover(oldId);
+      if(covData) await idbPutCoverLocal(newId, covData);
     }catch(e){}
     await idbPutMetaLocal({ ...mergedMeta, id: newId });
     await idbDelLocal(oldId);
@@ -601,6 +642,7 @@ async function handleRealtimeChange(payload){
 
     // Whispersync khi đang mở đọc truyện này
     if(typeof R !== 'undefined' && R && R.meta && R.meta.id === remote.id){
+      if(remote.lastClientId && typeof EBH_CLIENT_ID !== 'undefined' && remote.lastClientId === EBH_CLIENT_ID) return;
       const remoteCh = remote.chapter || 0;
       const remoteScroll = remote.scroll || 0;
       const remoteProgTs = remote.progressUpdatedAt || remote.updatedAt || 0;
@@ -639,12 +681,7 @@ async function getCloudStorageUsage() {
   if (!sb || scanningStorage) return cloudStorageStats;
   scanningStorage = true;
   try {
-    const listAll = async (prefix) => {
-      const { data, error } = await sb.storage.from('epubs').list(prefix, { limit: 1000 });
-      if (error) throw error;
-      return data || [];
-    };
-    const [rootFiles, coverFiles] = await Promise.all([listAll(''), listAll('covers')]);
+    const [rootFiles, coverFiles] = await Promise.all([listAllStorageFiles(''), listAllStorageFiles('covers')]);
     let epubBytes = 0, coverBytes = 0, fileCount = 0;
     for (const f of rootFiles) {
       if (f?.metadata && typeof f.metadata.size === 'number') {
@@ -680,19 +717,19 @@ async function cloudCleanupOrphans() {
   if (!sb) return 0;
   let removed = 0;
   try {
-    const [{ data: rows, error: dbErr }, { data: rootFiles }, { data: coverFiles }] = await Promise.all([
+    const [{ data: rows, error: dbErr }, rootFiles, coverFiles] = await Promise.all([
       sb.from('books').select('id,updated_at,data'),
-      sb.storage.from('epubs').list('', { limit: 1000 }),
-      sb.storage.from('epubs').list('covers', { limit: 1000 })
+      listAllStorageFiles(''),
+      listAllStorageFiles('covers')
     ]);
     if (dbErr) throw dbErr;
     const activeIds = new Set();
     const oldTombstones = [];
-    const weekAgo = Date.now() - 7 * 86400 * 1000;
+    const retentionCutoff = Date.now() - 90 * 86400 * 1000;
     for (const r of (rows || [])) {
       if (!r?.data || r.id === SETTINGS_ID || r.data.isSettings) continue;
       if (!r.data.deleted) activeIds.add(r.id);
-      else if ((r.data.updatedAt || r.updated_at || 0) < weekAgo) oldTombstones.push(r.id);
+      else if ((r.data.updatedAt || r.updated_at || 0) < retentionCutoff) oldTombstones.push(r.id);
     }
     const delPaths = [];
     for (const f of (rootFiles || [])) {

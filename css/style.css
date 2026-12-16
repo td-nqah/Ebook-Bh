@@ -173,7 +173,7 @@
   --line-strong: rgba(58, 42, 24, 0.19);
   --text: #2a2118;
   --heading: #19130d;
-  --muted: #6c5b4a;
+  --muted: #564738;
   --accent: #8c4f27;
   --accent-soft: rgba(140, 79, 39, 0.14);
   --accent-line: rgba(140, 79, 39, 0.38);
@@ -686,8 +686,8 @@ svg.i {
 }
 
 .more-btn {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--r-s);
   display: grid;
   place-items: center;
@@ -1437,8 +1437,11 @@ svg.i {
   width: 179px;
 }
 .menu .step button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 34px;
-  height: 30px;
+  height: 34px;
   border-radius: var(--r-s);
   background: var(--card-hover);
   border: 1px solid var(--line);
@@ -1466,7 +1469,7 @@ svg.i {
   border-radius: var(--r-s);
   padding: 6px 8px 6px 10px;
   font-size: 13px;
-  max-width: 145px;
+  max-width: 179px;
   transition: border-color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
 }
 .menu .msel:active {
@@ -1495,11 +1498,53 @@ svg.i {
 }
 .menu .step button:first-child {
   justify-content: flex-start;
-  width: 24px;
+  width: 34px;
 }
 .menu .step button:last-child {
   justify-content: flex-end;
-  width: 24px;
+  width: 34px;
+}
+.m-ch-list {
+  max-height: 240px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  margin: 4px 0 6px;
+}
+.m-ch-list .it {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.m-ch-list .it:hover {
+  background: var(--hover-tint);
+}
+.m-ch-list .it.cur {
+  color: var(--accent);
+  font-weight: 600;
+}
+.m-ch-list .ck {
+  width: 14px;
+  flex: none;
+}
+.m-ch-list .ch-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-ch-list .none {
+  padding: 10px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .nav-row:has(#tools .field.open) .tabs { display: none; }
+  .nav-row:has(#tools .field.open) #tools { flex: 1; }
+  .nav-row:has(#tools .field.open) #tools .field.open { flex: 1; max-width: none; }
 }
 
 .mdd-sub {

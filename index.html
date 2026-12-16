@@ -2,8 +2,10 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Đọc truyện EPUB offline &amp; đồng bộ Cloud">
 <meta name="theme-color" content="#131518">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Ebook-ByHeu</title>
@@ -24,10 +26,10 @@
   }
 })();
 </script>
-<link rel="stylesheet" href="css/style.css?v=110">
+<link rel="stylesheet" href="css/style.css?v=111">
 </head>
 <body>
-<div class="net-pill hidden" id="netPill">Chế độ đọc Offline</div>
+<div class="net-pill hidden" id="netPill" role="status" aria-live="polite">Chế độ đọc Offline</div>
 
 <!-- ===== MÀN HÌNH 1: TỦ SÁCH ===== -->
 <div id="lib" class="screen">
@@ -37,9 +39,9 @@
       <button class="sq" id="hdrBtn" aria-label="Tùy chọn"><span data-i="dots"></span></button>
     </div>
     <div class="nav-row">
-      <div class="tabs" id="tabs">
-        <button class="tab on" data-tab="shelf"><span data-i="lib"></span>Tủ sách <span class="shelf-badge" id="shelfCount">0</span></button>
-        <button class="tab" data-tab="settings"><span data-i="settings"></span>Cài đặt</button>
+      <div class="tabs" id="tabs" role="tablist">
+        <button class="tab on" data-tab="shelf" role="tab" aria-selected="true"><span data-i="lib"></span>Tủ sách <span class="shelf-badge" id="shelfCount">0</span></button>
+        <button class="tab" data-tab="settings" role="tab" aria-selected="false"><span data-i="settings"></span>Cài đặt</button>
       </div>
       <div class="tools" id="tools">
         <label class="field"><span data-i="search"></span><input id="q" placeholder="Tìm sách..." autocomplete="off"><button id="qPaste" aria-label="Dán"><span data-i="clip"></span></button></label>
@@ -81,13 +83,12 @@
     </div>
     <div class="menu hidden" id="menu">
       <div class="rsearch"><label class="field"><span data-i="search"></span><input id="cq" placeholder="Tìm chương..." autocomplete="off"><button id="cPaste" aria-label="Dán"><span data-i="clip"></span></button></label></div>
+      <div class="m-ch-list hidden" id="mChList"></div>
       <div class="r theme-r">Màu nền<div class="theme-swatches"><button type="button" class="swatch" data-theme-opt="dark" title="Tối" aria-label="Màu tối"></button><button type="button" class="swatch" data-theme-opt="white" title="Trắng" aria-label="Màu trắng"></button><button type="button" class="swatch" data-theme-opt="gray" title="Xám rất nhạt" aria-label="Màu xám rất nhạt"></button><button type="button" class="swatch" data-theme-opt="beige" title="Be" aria-label="Màu be"></button><button type="button" class="swatch" data-theme-opt="sand" title="Vàng cát" aria-label="Màu vàng cát"></button><button type="button" class="swatch" data-theme-opt="eink" title="E-ink" aria-label="Màu E-ink"></button></div></div>
-      <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1">−</button><span id="vfs"></span><button data-k="fs" data-d="1">+</button></div></div>
-      <div class="r">Giãn dòng<div class="step"><button data-k="lh" data-d="-1">−</button><span id="vlh"></span><button data-k="lh" data-d="1">+</button></div></div>
+      <div class="r">Cỡ chữ<div class="step"><button data-k="fs" data-d="-1" aria-label="Giảm cỡ chữ">−</button><span id="vfs"></span><button data-k="fs" data-d="1" aria-label="Tăng cỡ chữ">+</button></div></div>
+      <div class="r">Giãn dòng<div class="step"><button data-k="lh" data-d="-1" aria-label="Giảm giãn dòng">−</button><span id="vlh"></span><button data-k="lh" data-d="1" aria-label="Tăng giãn dòng">+</button></div></div>
       <div class="r">Font<button type="button" class="msel" id="ffBtn"><span id="ffText">Hệ thống</span><span data-i="updown"></span></button></div>
-      <div class="mdd-sub hidden" id="ffList"></div>
       <div class="r">Giọng đọc<button type="button" class="msel" id="voiceBtn"><span id="voiceText">Mặc định</span><span data-i="updown"></span></button></div>
-      <div class="mdd-sub hidden" id="voiceList"></div>
     </div>
   </div>
   <div id="scroller"><h2 id="ctitle"></h2><div id="content"></div></div>
@@ -99,15 +100,17 @@
       <button class="nbtn" id="next">Sau<span data-i="chevR"></span></button>
     </div>
   </div>
+  <div class="mdd-sub hidden" id="ffList"></div>
+  <div class="mdd-sub hidden" id="voiceList"></div>
 </div>
 
-<script src="js/utils.js?v=110"></script>
-<script src="js/epub.js?v=110"></script>
-<script src="js/library.js?v=110"></script>
-<script src="js/offline-tts.js?v=110"></script>
-<script src="js/reader.js?v=110"></script>
-<script src="js/backup.js?v=110"></script>
+<script src="js/utils.js?v=111"></script>
+<script src="js/epub.js?v=111"></script>
+<script src="js/library.js?v=111"></script>
+<script src="js/offline-tts.js?v=111"></script>
+<script src="js/reader.js?v=111"></script>
+<script src="js/backup.js?v=111"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="js/supabase.js?v=110"></script>
+<script defer src="js/supabase.js?v=111"></script>
 </body>
 </html>
