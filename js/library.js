@@ -196,6 +196,7 @@ async function refresh(){
     }
     valid.push(b);
   }
+  if (seq !== refreshSeq) return;
   books = sortBooks(valid);
   renderLib();
   backfillMissingCovers();
@@ -429,8 +430,8 @@ $('list').addEventListener('click', async e=>{
       const chk = row.querySelector('.chk');
       if(chk) chk.innerHTML = ic('check');
     }
-    const kw=$('q').value.trim().toLowerCase();
-    const arr=books.filter(b=>(b.name||'').toLowerCase().includes(kw));
+    const kw=$('q').value.normalize('NFC').trim().toLowerCase();
+    const arr=books.filter(b=>(b.name||'').normalize('NFC').toLowerCase().includes(kw));
     updateSelBar(arr);
     return;
   }

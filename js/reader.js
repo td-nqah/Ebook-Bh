@@ -76,9 +76,10 @@ async function openBook(id, speak){
   const meta=books.find(b=>b.id===id);
   if(!meta) return toast('Không tìm thấy thông tin sách');
   openingBookId = id;
-  bookSessionId++;
-  busy(true,'Đang mở sách...');
-  await new Promise(r=>setTimeout(r, 20)); // Nhường nhịp vẽ spinner
+  try{
+    bookSessionId++;
+    busy(true,'Đang mở sách...');
+    await new Promise(r=>setTimeout(r, 20)); // Nhường nhịp vẽ spinner
   try{
     await loadJSZip();
     const rawLocal = await dbGetFile(id);
@@ -174,7 +175,6 @@ async function openBook(id, speak){
   try{
     if(history.state?.ebhReader !== id) history.pushState({ ebhReader: id }, '');
   }catch(e){}
-  try{
     await showChapter(R.idx, meta.scroll||0);
     if(speak) startTTS();
   }finally{
@@ -433,7 +433,12 @@ async function closeReader(fromPopState = false){
   bookSessionId++;
   curChapterReq++;
   stopTTS(); relWakeLock();
-  saveProgress().catch(()=>{});
+  await saveProgress()?.catch?.(()=>{});
+  if('mediaSession' in navigator){
+    ['play','pause','stop','previoustrack','nexttrack'].forEach(a=>{
+      try{ navigator.mediaSession.setActionHandler(a, null); }catch(e){}
+    });
+  }
   try{ sessionStorage.removeItem('ebh_open_book'); }catch(e){}
   $('mChList')?.classList.add('hidden');
   $('ffList')?.classList.add('hidden');
@@ -562,6 +567,12 @@ $('mChList')?.addEventListener('click', e => {
   $('menu').classList.add('hidden');
   showChapter(+it.dataset.i);
 });
+$('mChList')?.addEventListener('keydown', e => {
+  if(e.key === 'Enter' || e.key === ' '){
+    const it = e.target.closest('.it');
+    if(it){ e.preventDefault(); it.click(); }
+  }
+});
 $('dd').addEventListener('click',e=>{
   const it=e.target.closest('.it'); if(!it) return;
   if($('cq').value){ $('cq').value=''; }
@@ -570,6 +581,12 @@ $('dd').addEventListener('click',e=>{
   $('ffList').classList.add('hidden');
   $('voiceList').classList.add('hidden');
   showChapter(+it.dataset.i);
+});
+$('dd').addEventListener('keydown', e => {
+  if(e.key === 'Enter' || e.key === ' '){
+    const it = e.target.closest('.it');
+    if(it){ e.preventDefault(); it.click(); }
+  }
 });
 document.addEventListener('click',e=>{
   if(!e.target.closest('#dd,#menu,#more,#ffList,#voiceList')){
@@ -827,6 +844,7 @@ async function startTTS(){
   let pickedVoiceKey = S.voice !== undefined ? S.voice : 'edge:vi-VN-NamMinhNeural';
 
   if(window.OfflineTTS?.ready) await OfflineTTS.ready;
+  if(!R || !speaking || mySession !== ttsSessionId) return;
 
   // Nếu chọn Edge Online nhưng trình duyệt đang offline hoàn toàn, kiểm tra model offline đã tải
   if(pickedVoiceKey.startsWith('edge:') && !navigator.onLine && window.OfflineTTS){
@@ -843,7 +861,7 @@ async function startTTS(){
         title: R?.chapters?.[R.idx]?.title || 'Đang đọc',
         artist: R?.meta?.name || 'Ebook-ByHeu'
       });
-      navigator.mediaSession.setActionHandler('play', () => { if(!speaking) startTTS(); });
+      navigator.mediaSession.setActionHandler('play', () => { if(R && !speaking) startTTS(); });
       navigator.mediaSession.setActionHandler('pause', () => stopTTS());
       navigator.mediaSession.setActionHandler('stop', () => stopTTS());
       navigator.mediaSession.setActionHandler('previoustrack', () => { if(R && R.idx > 0){ setReadScroll(0); showChapter(R.idx - 1); } });
@@ -865,8 +883,8 @@ async function startTTS(){
   };
 
   if(pickedVoiceKey.startsWith('edge:') || pickedVoiceKey.startsWith('offline:')){
-    const isEdge = pickedVoiceKey.startsWith('edge:');
-    const voiceOrModel = isEdge ? pickedVoiceKey.replace('edge:', '') : pickedVoiceKey.replace('offline:', '');
+    let isEdge = pickedVoiceKey.startsWith('edge:');
+    let voiceOrModel = isEdge ? pickedVoiceKey.replace('edge:', '') : pickedVoiceKey.replace('offline:', '');
 
     if(!isEdge){
       if(!window.OfflineTTS || !OfflineTTS.hasModel(voiceOrModel)){
@@ -921,21 +939,13 @@ async function startTTS(){
         if(isEdge && window.OfflineTTS){
           const dl = OfflineTTS.getDownloadedIds().filter(id => OfflineTTS.MODELS[id]);
           if(dl.length){
+            isEdge = false;
+            voiceOrModel = dl[0];
+            prefetchMap.clear();
+            k = idx;
             toast('Lỗi kết nối giọng Online — tạm dùng giọng ' + OfflineTTS.MODELS[dl[0]].name, 2600);
-            pickedVoiceKey = 'offline:' + dl[0];
-            try{
-              const offBlob = await OfflineTTS.synthesize(dl[0], parts[idx], signal);
-              if(!speaking || mySession !== ttsSessionId) return;
-              if(currentAudioUrl){ URL.revokeObjectURL(currentAudioUrl); currentAudioUrl=null; }
-              currentAudioUrl = URL.createObjectURL(offBlob);
-              audio.src = currentAudioUrl;
-              audio.onended = () => { playNext(); };
-              audio.onerror = () => { if(speaking && mySession === ttsSessionId) playNext(); };
-              await audio.play();
-              return;
-            }catch(offErr){
-              if(offErr?.name === 'AbortError') return;
-            }
+            playNext();
+            return;
           }
         }
         stopTTS();
@@ -997,7 +1007,7 @@ $('scroller').addEventListener('click',e=>{
   $('reader').classList.toggle('immersive');
 });
 addEventListener('keydown',e=>{
-  if(!R||/INPUT|SELECT/.test(e.target.tagName)) return;
+  if(!R) return;
   if(e.key==='Escape'){
     closeDD();
     $('menu')?.classList.add('hidden');
@@ -1005,6 +1015,7 @@ addEventListener('keydown',e=>{
     $('voiceList')?.classList.add('hidden');
     return;
   }
+  if(/INPUT|SELECT/.test(e.target.tagName)) return;
   if(e.key==='ArrowRight') $('next').click(); else if(e.key==='ArrowLeft') $('prev').click();
 });
 

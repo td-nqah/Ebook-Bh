@@ -439,7 +439,7 @@ async function syncWithCloud(){
   try{
     const [dbRes, storageRes] = await Promise.all([
       sb.from('books').select('*'),
-      sb.storage.from('epubs').list('', { limit: 1000 }).catch(() => ({ data: null, error: true }))
+      listAllStorageFiles('').then(data => ({ data, error: false })).catch(() => ({ data: null, error: true }))
     ]);
     if(dbRes.error) throw dbRes.error;
     const rows = dbRes.data;
