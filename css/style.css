@@ -1781,7 +1781,8 @@ svg.i {
   }
   .menu .step button:hover,
   .menu .msel:hover {
-    border-color: var(--line-strong);
+    color: var(--heading);
+    opacity: 0.85;
   }
   .field button:hover {
     color: var(--text);
