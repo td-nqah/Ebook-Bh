@@ -1536,6 +1536,7 @@ svg.i {
   font-size: 13px;
 }
 @media (max-width: 600px) {
+  .nav-row:has(#tools .field.open) { padding-left: 16px; }
   .nav-row:has(#tools .field.open) .tabs { display: none; }
   .nav-row:has(#tools .field.open) #tools { flex: 1; }
   .nav-row:has(#tools .field.open) #tools .field.open { flex: 1; max-width: none; }

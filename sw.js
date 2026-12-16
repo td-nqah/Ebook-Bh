@@ -36,7 +36,7 @@ self.addEventListener('fetch', e => {
         caches.open(isTtsRuntime ? 'ebh-tts-runtime' : VERSION).then(c => c.match(r).then(cached => cached || fetch(r).then(res => {
           if (res.ok) c.put(r, res.clone());
           return res;
-        })))
+        }).catch(() => Response.error())))
       );
     }
     return;

@@ -76,8 +76,8 @@ async function openBook(id, speak){
   const meta=books.find(b=>b.id===id);
   if(!meta) return toast('Không tìm thấy thông tin sách');
   openingBookId = id;
+  const myBookSession = ++bookSessionId;
   try{
-    bookSessionId++;
     busy(true,'Đang mở sách...');
     await new Promise(r=>setTimeout(r, 20)); // Nhường nhịp vẽ spinner
   try{
@@ -178,7 +178,7 @@ async function openBook(id, speak){
     await showChapter(R.idx, meta.scroll||0);
     if(speak) startTTS();
   }finally{
-    openingBookId = null;
+    if(openingBookId === id) openingBookId = null;
   }
 }
 
@@ -666,6 +666,8 @@ $('more').onclick=e=>{
   $('ffList').classList.add('hidden');
   $('voiceList').classList.add('hidden');
   $('menu').classList.toggle('hidden');
+  if(!$('menu').classList.contains('hidden')) renderMenuChList();
+  else { $('cq').value = ''; $('mChList')?.classList.add('hidden'); }
 };
 $('menu').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b || !b.dataset.k) return;
@@ -834,7 +836,10 @@ function stopTTS(){
 
 async function startTTS(){
   const text=$('content').innerText.trim();
-  if(!text) return toast('Không có nội dung văn bản để đọc');
+  if(!text){
+    stopTTS();
+    return toast('Không có nội dung văn bản để đọc');
+  }
 
   stopTTS();
   speaking=true;
